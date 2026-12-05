@@ -1,0 +1,2136 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Atlas Hexagonal Tático de Dramodor — Hexcrawl & Escudo do Mestre</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        fantasy: ['Cinzel', 'serif'],
+                    },
+                    colors: {
+                        parchment: {
+                            50: '#fbf8f1',
+                            100: '#f5efe0',
+                            200: '#e8dcc0',
+                            300: '#d7c398',
+                            800: '#3d3022',
+                            900: '#271e15',
+                            950: '#17110b'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Estilos personalizados para o mapa hexagonal interativo e tokens */
+        body {
+            background-color: #121820;
+            overflow: hidden;
+            user-select: none;
+        }
+        .hex-cell {
+            transition: fill-opacity 0.14s ease, stroke 0.14s ease, stroke-width 0.14s ease;
+            cursor: pointer;
+        }
+        .hex-cell:hover {
+            fill-opacity: 0.36 !important;
+            stroke: #fde047 !important;
+            stroke-width: 1.8px !important;
+        }
+        .hex-selected {
+            fill-opacity: 0.44 !important;
+            stroke: #f59e0b !important;
+            stroke-width: 2.3px !important;
+        }
+        .hex-neighbor {
+            stroke: #34d399 !important;
+            stroke-width: 1.6px !important;
+            stroke-dasharray: 3 2;
+        }
+        .party-token-group {
+            transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+            pointer-events: none;
+        }
+        @keyframes pulseRing {
+            0%, 100% { transform: scale(1); opacity: 0.85; }
+            50% { transform: scale(1.32); opacity: 0.25; }
+        }
+        .party-ring {
+            transform-origin: center;
+            animation: pulseRing 2.2s infinite ease-in-out;
+        }
+        /* Barra de rolagem discreta */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(39, 30, 21, 0.08); border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb { background: rgba(120, 93, 62, 0.45); border-radius: 9999px; }
+    </style>
+</head>
+<body class="relative h-screen w-screen overflow-hidden text-parchment-900">
+
+    <!-- ===================================================================== -->
+    <!-- ÁREA PRINCIPAL DO MAPA INTERATIVO EM TELA INTEIRA                     -->
+    <!-- ===================================================================== -->
+    <main class="relative w-full h-full bg-[#1b2733] overflow-hidden flex flex-col">
+
+        <!-- BARRA SUPERIOR DE CONTROLES HEXCRAWL & FERRAMENTAS DO MESTRE -->
+        <header class="z-20 bg-parchment-950/95 backdrop-blur-md border-b border-amber-500/25 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-xl">
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300">
+                    <i class="fa-solid fa-dice-d20 text-sm"></i>
+                </div>
+                <div>
+                    <h1 class="font-fantasy font-bold text-amber-200 text-sm sm:text-base leading-tight tracking-wide">
+                        ATLAS HEXCRAWL DE DRAMODOR
+                    </h1>
+                    <p class="text-[11px] text-amber-100/65 hidden sm:block">
+                        Movimentação tática • Escudo do Mestre • Arena de Batalha
+                    </p>
+                </div>
+            </div>
+
+            <!-- Modos de Interação no Mapa -->
+            <div class="flex items-center gap-1 bg-black/40 p-1 rounded-xl border border-amber-500/20">
+                <button data-tool="move" class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white shadow flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-person-walking"></i><span>Mover</span>
+                </button>
+                <button data-tool="inspect" class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold text-amber-100/80 hover:bg-white/10 flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-magnifying-glass"></i><span>Inspecionar</span>
+                </button>
+                <button data-tool="fog" class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold text-amber-100/80 hover:bg-white/10 flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-cloud"></i><span>Névoa</span>
+                </button>
+                <button data-tool="paint" class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold text-amber-100/80 hover:bg-white/10 flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-paintbrush"></i><span>Pintar</span>
+                </button>
+                <button data-tool="pin" class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold text-amber-100/80 hover:bg-white/10 flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-location-dot"></i><span>Pin</span>
+                </button>
+            </div>
+
+            <!-- Busca & Upload da Imagem Base -->
+            <div class="flex items-center gap-1.5">
+                <div class="relative">
+                    <input id="search-input" type="text" placeholder="Buscar cidade ou hex..." class="w-36 sm:w-44 bg-black/45 border border-amber-500/30 rounded-lg px-2.5 py-1.5 text-xs text-amber-100 placeholder-amber-200/40 focus:outline-none focus:border-amber-400">
+                    <div id="search-results" class="hidden absolute right-0 mt-1 w-60 bg-parchment-950 border border-amber-500/40 rounded-xl shadow-2xl overflow-hidden z-50 max-h-56 overflow-y-auto"></div>
+                </div>
+                <label class="cursor-pointer px-2.5 py-1.5 rounded-lg bg-amber-600/90 hover:bg-amber-500 text-parchment-950 font-bold text-xs flex items-center gap-1.5 transition shadow" title="Carregar imagem do seu mapa (57oljczitdmh1.jpg)">
+                    <i class="fa-solid fa-image"></i>
+                    <span class="hidden md:inline">Mapa Base</span>
+                    <input id="map-upload-input" type="file" accept="image/*" class="hidden">
+                </label>
+
+                <!-- Botões para Abrir/Alternar o Painel Separado do Mestre -->
+                <div class="flex items-center gap-1 pl-1 border-l border-amber-500/25">
+                    <button id="btn-open-hex-drawer" class="px-2.5 py-1.5 rounded-lg bg-parchment-800 hover:bg-parchment-700 text-amber-200 border border-amber-500/30 font-bold text-xs flex items-center gap-1.5 transition shadow" title="Abrir ficha do hexágono (Tab)">
+                        <i class="fa-solid fa-compass"></i>
+                        <span class="hidden sm:inline">Hexágono</span>
+                    </button>
+                    <button id="btn-open-tokens-drawer" class="px-2.5 py-1.5 rounded-lg bg-sky-800 hover:bg-sky-700 text-amber-100 border border-sky-400/35 font-bold text-xs flex items-center gap-1.5 transition shadow" title="Gerar Tokens & Ler Fichas de RPG">
+                        <i class="fa-solid fa-users-viewfinder"></i>
+                        <span class="hidden sm:inline">Tokens & Fichas</span>
+                    </button>
+                    <button id="btn-open-gm-drawer" class="px-2.5 py-1.5 rounded-lg bg-red-900/90 hover:bg-red-800 text-amber-100 border border-amber-400/35 font-bold text-xs flex items-center gap-1.5 transition shadow" title="Abrir Escudo do Mestre separado">
+                        <i class="fa-solid fa-shield-halved"></i>
+                        <span class="hidden sm:inline">Escudo do Mestre</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- SUB-BARRA CONTEXTUAL (Pincel de Terreno / Tipo de Pin / Malha) -->
+        <div class="z-10 bg-parchment-900/90 border-b border-amber-500/15 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100">
+            <!-- Status da Jornada do Grupo -->
+            <div class="flex items-center gap-3">
+                <span class="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
+                    <i class="fa-solid fa-flag"></i>
+                    <span id="hud-party-pos">Athismar (H12-04)</span>
+                </span>
+                <span class="text-amber-200/70">|</span>
+                <span>Distância: <strong id="hud-distance" class="text-amber-300">0 km</strong></span>
+                <span>Viagem: <strong id="hud-days" class="text-amber-300">0,0 dias</strong></span>
+                <button id="btn-reset-journey" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[11px] text-amber-200 transition" title="Zerar contador de viagem">
+                    Zerar Rota
+                </button>
+            </div>
+
+            <!-- Controles Contextuais de Pintura / Pin / Grade -->
+            <div class="flex items-center gap-2">
+                <!-- Seletor de Terreno para Pintar -->
+                <div id="paint-controls" class="hidden flex items-center gap-1.5 bg-black/35 px-2 py-0.5 rounded-lg border border-amber-500/25">
+                    <span class="text-[11px] text-amber-300 font-semibold">Terreno:</span>
+                    <select id="paint-terrain-select" class="bg-parchment-950 text-amber-100 text-[11px] rounded px-1.5 py-0.5 border border-amber-500/30">
+                        <option value="planicie">Planície (0,5d)</option>
+                        <option value="floresta">Floresta (0,75d)</option>
+                        <option value="montanha">Montanha (1,0d)</option>
+                        <option value="neve">Neve / Gelo (1,0d)</option>
+                        <option value="pantano">Pântano (1,0d)</option>
+                        <option value="deserto">Deserto (0,75d)</option>
+                        <option value="cidade">Cidade / Estrada (0,25d)</option>
+                        <option value="mar">Mar / Água (0,5d)</option>
+                    </select>
+                </div>
+
+                <!-- Seletor de Tipo de Pin -->
+                <div id="pin-controls" class="hidden flex items-center gap-1.5 bg-black/35 px-2 py-0.5 rounded-lg border border-amber-500/25">
+                    <span class="text-[11px] text-amber-300 font-semibold">Marcador:</span>
+                    <select id="pin-type-select" class="bg-parchment-950 text-amber-100 text-[11px] rounded px-1.5 py-0.5 border border-amber-500/30">
+                        <option value="quest">📜 Missão</option>
+                        <option value="danger">💀 Perigo / Chefe</option>
+                        <option value="camp">⛺ Acampamento</option>
+                        <option value="treasure">💎 Tesouro</option>
+                        <option value="npc">🛡️ NPC / Aliado</option>
+                    </select>
+                </div>
+
+                <!-- Tamanho do Hexágono -->
+                <div class="flex items-center gap-1 bg-black/35 px-2 py-0.5 rounded-lg border border-amber-500/20">
+                    <span class="text-[11px] text-amber-200/75">Hex:</span>
+                    <button data-size="14" class="hex-size-btn px-1.5 py-0.5 rounded text-[11px] font-bold bg-amber-500 text-parchment-950">P</button>
+                    <button data-size="20" class="hex-size-btn px-1.5 py-0.5 rounded text-[11px] font-bold text-amber-200 hover:bg-white/10">M</button>
+                    <button data-size="28" class="hex-size-btn px-1.5 py-0.5 rounded text-[11px] font-bold text-amber-200 hover:bg-white/10">G</button>
+                </div>
+
+                <!-- Opacidade da Malha -->
+                <div class="hidden sm:flex items-center gap-1.5 bg-black/35 px-2 py-0.5 rounded-lg border border-amber-500/20">
+                    <span class="text-[11px] text-amber-200/75">Grade:</span>
+                    <input id="grid-opacity-slider" type="range" min="0" max="75" value="22" class="w-16 accent-amber-400 cursor-pointer">
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEWPORT DO MAPA SVG INTERATIVO (PAN & ZOOM) -->
+        <div id="map-viewport" class="relative flex-1 w-full h-full overflow-hidden cursor-grab active:cursor-grabbing flex items-center justify-center bg-[#15202b]">
+            <!-- Tooltip Flutuante -->
+            <div id="hex-tooltip" class="hidden fixed z-50 pointer-events-none bg-parchment-950/95 border border-amber-400/50 rounded-xl px-3 py-2 text-xs text-amber-100 shadow-2xl min-w-[190px]">
+                <div class="flex items-center justify-between gap-3 border-b border-amber-500/20 pb-1 mb-1">
+                    <span id="tooltip-title" class="font-fantasy font-bold text-amber-300">Hex H01-01</span>
+                    <span id="tooltip-dist" class="text-[11px] text-emerald-300 font-semibold">0 hex (0 km)</span>
+                </div>
+                <div class="flex items-center justify-between gap-3 text-[11px] text-amber-100/80">
+                    <span id="tooltip-terrain">Planície</span>
+                    <span id="tooltip-cost" class="text-amber-300 font-semibold">0,5 dia</span>
+                </div>
+            </div>
+
+            <!-- Controles Flutuantes de Zoom, Centralização & Tela Cheia -->
+            <div class="absolute bottom-4 left-4 z-20 flex flex-col gap-1.5 bg-parchment-950/90 backdrop-blur border border-amber-500/30 p-1.5 rounded-xl shadow-xl">
+                <button id="btn-zoom-in" class="w-8 h-8 rounded-lg hover:bg-amber-500/20 text-amber-200 flex items-center justify-center transition" title="Aproximar">
+                    <i class="fa-solid fa-plus text-xs"></i>
+                </button>
+                <button id="btn-zoom-out" class="w-8 h-8 rounded-lg hover:bg-amber-500/20 text-amber-200 flex items-center justify-center transition" title="Afastar">
+                    <i class="fa-solid fa-minus text-xs"></i>
+                </button>
+                <button id="btn-center-party" class="w-8 h-8 rounded-lg hover:bg-emerald-500/20 text-emerald-300 flex items-center justify-center transition" title="Centralizar no Grupo">
+                    <i class="fa-solid fa-crosshairs text-xs"></i>
+                </button>
+                <button id="btn-reset-view" class="w-8 h-8 rounded-lg hover:bg-amber-500/20 text-amber-200 flex items-center justify-center transition" title="Enquadrar Mapa">
+                    <i class="fa-solid fa-compress text-xs"></i>
+                </button>
+                <button id="btn-fullscreen" class="w-8 h-8 rounded-lg hover:bg-amber-500/20 text-amber-300 flex items-center justify-center transition border-t border-amber-500/20 pt-1" title="Modo Tela Cheia">
+                    <i class="fa-solid fa-expand text-xs"></i>
+                </button>
+            </div>
+
+            <!-- Aba Flutuante Lateral para Abrir o Escudo do Mestre -->
+            <button id="btn-edge-drawer-toggle" class="absolute top-1/2 -translate-y-1/2 right-0 z-20 bg-parchment-950/95 hover:bg-parchment-900 text-amber-300 border border-r-0 border-amber-500/40 rounded-l-xl px-2 py-4 shadow-2xl flex flex-col items-center gap-2 transition" title="Abrir/Fechar Painel Lateral (Tab)">
+                <i class="fa-solid fa-shield-halved text-sm"></i>
+                <span class="text-[10px] font-fantasy font-bold tracking-widest uppercase [writing-mode:vertical-rl] rotate-180">Mestre</span>
+            </button>
+
+            <!-- Container Transformável (Pan/Zoom) em Escala Ampla -->
+            <div id="map-transform-layer" class="origin-center transition-transform duration-75">
+                <svg id="dramodor-svg" viewBox="0 0 1024 768" class="w-[98vw] max-w-[1680px] max-h-[88vh] h-auto rounded-xl shadow-2xl border border-amber-500/30 bg-[#2b3c46]">
+                    <defs>
+                        <!-- Gradiente oceânico de fallback -->
+                        <radialGradient id="oceanGrad" cx="50%" cy="50%" r="70%">
+                            <stop offset="0%" stop-color="#4e6770" />
+                            <stop offset="100%" stop-color="#2c3e46" />
+                        </radialGradient>
+                        <filter id="dropShadow" x="-10%" y="-10%" width="120%" height="120%">
+                            <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#000000" flood-opacity="0.65" />
+                        </filter>
+                    </defs>
+
+                    <!-- =============================================================== -->
+                    <!-- CAMADA PRINCIPAL: CONTINENTE DE DRAMODOR (HEXCRAWL)             -->
+                    <!-- =============================================================== -->
+                    <g id="map-world">
+                        <!-- 1. Fundo Ilustrado Cartográfico de Dramodor (Fallback elegante) -->
+                        <g id="fallback-cartography">
+                            <rect x="0" y="0" width="1024" height="768" fill="url(#oceanGrad)" />
+                            <!-- Silhueta principal do continente -->
+                            <path d="M 270,95 L 365,80 L 455,95 L 555,135 L 675,130 L 810,165 L 820,235 L 745,270 L 660,260 L 635,320 L 725,360 L 860,365 L 910,435 L 835,485 L 765,480 L 775,555 L 835,610 L 760,675 L 645,670 L 580,625 L 470,635 L 410,595 L 350,655 L 220,665 L 160,575 L 225,480 L 145,440 L 105,365 L 185,295 L 245,220 Z"
+                                  fill="#6e7749" stroke="#c8b47c" stroke-width="3" opacity="0.92" />
+                            <!-- Calota Norte / Presas de Gelo -->
+                            <path d="M 265,98 L 370,82 L 450,115 L 390,195 L 295,205 L 250,155 Z" fill="#cbd5e1" opacity="0.55" />
+                            <!-- Vastidão Dourada (Deserto Sul-Leste) -->
+                            <path d="M 465,455 L 620,445 L 745,515 L 755,635 L 595,620 L 475,575 Z" fill="#b89856" opacity="0.65" />
+                            <!-- Lago Central próximo a Lariana -->
+                            <ellipse cx="495" cy="312" rx="34" ry="15" fill="#46768a" stroke="#9ec5d1" stroke-width="1.5" />
+                        </g>
+
+                        <!-- 2. Imagem Real do Mapa de Dramodor (57oljczitdmh1.jpg ou upload) -->
+                        <image id="dramodor-base-image" href="57oljczitdmh1.jpg" x="0" y="0" width="1024" height="768" preserveAspectRatio="none" />
+
+                        <!-- 3. Malha de Hexágonos Táticos -->
+                        <g id="hex-grid-layer"></g>
+
+                        <!-- 4. Trilha Percorrida pelo Grupo -->
+                        <polyline id="journey-polyline" points="" fill="none" stroke="#38bdf8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" opacity="0.9" pointer-events="none" />
+
+                        <!-- 5. Marcadores das Cidades Principais de Dramodor -->
+                        <g id="landmarks-layer" pointer-events="none"></g>
+
+                        <!-- 5.5 Marcadores Customizados do Mestre (Pins) -->
+                        <g id="gm-pins-layer" pointer-events="none"></g>
+
+                        <!-- 6. Token Móvel do Grupo de Aventureiros -->
+                        <g id="party-token" class="party-token-group" transform="translate(410, 132)">
+                            <circle cx="0" cy="0" r="13" fill="#10b981" fill-opacity="0.32" stroke="#34d399" stroke-width="1.5" class="party-ring" />
+                            <circle cx="0" cy="0" r="7.5" fill="#065f46" stroke="#ffffff" stroke-width="2" />
+                            <circle cx="0" cy="-2" r="2.2" fill="#fde047" />
+                            <path d="M -3.5,4 C -3.5,1.5 3.5,1.5 3.5,4" fill="#fde047" />
+                        </g>
+                    </g>
+
+                    <!-- =============================================================== -->
+                    <!-- CAMADA EXCLUSIVA: ARENA DE BATALHA HEXAGONAL TÁTICA (BATTLEMAP) -->
+                    <!-- =============================================================== -->
+                    <g id="battlemap-world" class="hidden">
+                        <defs id="battle-clip-defs"></defs>
+                        <rect id="battle-bg-rect" x="0" y="0" width="1024" height="768" fill="#1e293b" />
+                        <g id="battle-decor-layer" pointer-events="none"></g>
+                        <g id="battle-hex-layer"></g>
+                        <g id="battle-obstacles-layer" pointer-events="none"></g>
+                        <g id="battle-tokens-layer"></g>
+                        <!-- Banner Superior da Arena -->
+                        <g transform="translate(332, 16)" pointer-events="none">
+                            <rect x="0" y="0" width="360" height="32" rx="10" fill="#0f172a" fill-opacity="0.92" stroke="#f59e0b" stroke-width="1.5" />
+                            <text id="battle-arena-title" x="180" y="21" text-anchor="middle" font-family="Cinzel, serif" font-weight="700" font-size="13" fill="#fcd34d">
+                                ARENA TÁTICA • ESCALA 1,5m / HEX
+                            </text>
+                        </g>
+                    </g>
+                </svg>
+            </div>
+        </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- GAVETA FLUTUANTE SEPARADA: HEXÁGONO, TOKENS/FICHAS & ESCUDO DO MESTRE -->
+    <!-- ===================================================================== -->
+    <aside id="side-drawer" class="fixed top-0 right-0 h-full w-[94vw] sm:w-[430px] bg-parchment-100 border-l-2 border-amber-500/40 flex flex-col shadow-2xl z-40 transform translate-x-full transition-transform duration-300 ease-out">
+
+        <!-- Cabeçalho da Gaveta com 3 Abas & Botão Fechar -->
+        <div class="flex items-stretch bg-parchment-950 text-amber-100 border-b border-amber-500/25 shrink-0">
+            <button id="tab-btn-hex" class="flex-1 py-3 px-2 font-fantasy font-bold text-[11px] tracking-wider uppercase border-b-2 border-amber-400 text-amber-300 flex items-center justify-center gap-1 transition">
+                <i class="fa-solid fa-compass"></i><span>Hexágono</span>
+            </button>
+            <button id="tab-btn-tokens" class="flex-1 py-3 px-2 font-fantasy font-bold text-[11px] tracking-wider uppercase border-b-2 border-transparent text-amber-100/65 hover:text-amber-200 flex items-center justify-center gap-1 transition">
+                <i class="fa-solid fa-users-viewfinder"></i><span>Tokens & Fichas</span>
+            </button>
+            <button id="tab-btn-gm" class="flex-1 py-3 px-2 font-fantasy font-bold text-[11px] tracking-wider uppercase border-b-2 border-transparent text-amber-100/65 hover:text-amber-200 flex items-center justify-center gap-1 transition">
+                <i class="fa-solid fa-shield-halved"></i><span>Mestre</span>
+            </button>
+            <button id="btn-close-drawer" class="px-3 text-amber-200/75 hover:text-white hover:bg-white/10 transition flex items-center justify-center border-l border-amber-500/20" title="Fechar Painel (Esc)">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- ABA 1: DETALHES DO HEXÁGONO SELECIONADO                           -->
+        <!-- ================================================================= -->
+        <div id="tab-content-hex" class="flex-1 overflow-y-auto p-4 space-y-4">
+            <!-- Cabeçalho do Hexágono -->
+            <div class="bg-parchment-50 border border-parchment-800/20 rounded-xl p-3.5 shadow-sm">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <span id="panel-hex-coord" class="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-parchment-900 text-amber-200 mb-1">
+                            HEX H12-04
+                        </span>
+                        <h2 id="panel-hex-title" class="font-fantasy font-bold text-lg text-parchment-950 leading-snug">
+                            Athismar — Cidadela do Norte
+                        </h2>
+                    </div>
+                    <span id="panel-terrain-badge" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-600/15 text-amber-900 border border-amber-700/25">
+                        Cidade
+                    </span>
+                </div>
+                <p id="panel-hex-desc" class="text-xs text-parchment-800/90 mt-2 leading-relaxed">
+                    Fortaleza portuária guardando a Boca Invernal. Ponto de partida das caravanas que cruzam os Picos do Alvorecer.
+                </p>
+
+                <!-- Métricas Táticas -->
+                <div class="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-parchment-800/15 text-center">
+                    <div class="bg-parchment-100/80 rounded-lg p-1.5">
+                        <div class="text-[10px] uppercase text-parchment-800/70 font-semibold">Custo Marcha</div>
+                        <div id="panel-hex-cost" class="text-xs font-bold text-parchment-950">0,25 dia</div>
+                    </div>
+                    <div class="bg-parchment-100/80 rounded-lg p-1.5">
+                        <div class="text-[10px] uppercase text-parchment-800/70 font-semibold">Dist. Grupo</div>
+                        <div id="panel-hex-dist" class="text-xs font-bold text-emerald-800">0 hex (0 km)</div>
+                    </div>
+                    <div class="bg-parchment-100/80 rounded-lg p-1.5">
+                        <div class="text-[10px] uppercase text-parchment-800/70 font-semibold">Perigo (CR)</div>
+                        <div id="panel-hex-cr" class="text-xs font-bold text-red-800">CR 1–3</div>
+                    </div>
+                </div>
+
+                <!-- Botão Mover Grupo para este Hex -->
+                <button id="btn-move-party-here" class="mt-3 w-full py-2 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs shadow transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-person-walking-arrow-right"></i>
+                    <span>Mover Grupo para Este Hexágono</span>
+                </button>
+            </div>
+
+            <!-- Gerador de Encontro de Viagem (1d6) -->
+            <div class="bg-parchment-50 border border-parchment-800/20 rounded-xl p-3.5 shadow-sm">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="font-fantasy font-bold text-xs uppercase tracking-wider text-parchment-950 flex items-center gap-1.5">
+                        <i class="fa-solid fa-skull-crossbones text-amber-700"></i> Tabela de Encontros (1d6)
+                    </h3>
+                    <button id="btn-roll-encounter" class="px-2.5 py-1 rounded-lg bg-parchment-900 hover:bg-amber-800 text-amber-200 text-xs font-bold transition flex items-center gap-1.5 shadow">
+                        <i class="fa-solid fa-dice-six"></i><span>Rolar 1d6</span>
+                    </button>
+                </div>
+                <div id="encounter-result-box" class="bg-parchment-100 border border-parchment-800/15 rounded-lg p-2.5 text-xs text-parchment-900">
+                    Clique em <strong>Rolar 1d6</strong> para sortear um evento ou encontro aleatório adequado ao terreno deste hexágono.
+                </div>
+            </div>
+
+            <!-- Anotações do Mestre para o Hexágono -->
+            <div class="bg-parchment-50 border border-parchment-800/20 rounded-xl p-3.5 shadow-sm">
+                <div class="flex items-center justify-between mb-1.5">
+                    <label for="hex-notes-input" class="font-fantasy font-bold text-xs uppercase tracking-wider text-parchment-950 flex items-center gap-1.5">
+                        <i class="fa-solid fa-feather-pointed text-amber-700"></i> Notas do Hexágono
+                    </label>
+                    <span id="notes-saved-badge" class="text-[10px] font-semibold text-emerald-700 opacity-0 transition-opacity">Salvo ✓</span>
+                </div>
+                <textarea id="hex-notes-input" rows="3" placeholder="Escreva segredos, emboscadas, NPCs ou tesouros escondidos neste hexágono..." class="w-full text-xs bg-white border border-parchment-800/25 rounded-lg p-2.5 text-parchment-900 focus:outline-none focus:border-amber-600"></textarea>
+            </div>
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- ABA 2: TOKENS, CONTROLE DE VIDA (PV) & LEITOR DE FICHA DE RPG     -->
+        <!-- ================================================================= -->
+        <div id="tab-content-tokens" class="hidden flex-1 overflow-y-auto p-4 space-y-3.5">
+
+            <!-- 1. Leitor Inteligente de Ficha de RPG -->
+            <div class="bg-sky-950/10 border border-sky-900/25 rounded-xl p-3.5 shadow-sm space-y-2">
+                <div class="flex items-center justify-between">
+                    <h3 class="font-fantasy font-bold text-xs uppercase tracking-wider text-sky-950 flex items-center gap-1.5">
+                        <i class="fa-solid fa-scroll text-sky-700"></i> Ler Ficha de RPG ➔ Gerar Token
+                    </h3>
+                    <label class="cursor-pointer px-2 py-0.5 rounded bg-sky-800 hover:bg-sky-700 text-white text-[10px] font-bold transition">
+                        <i class="fa-solid fa-file-arrow-up mr-1"></i>Arquivo
+                        <input id="sheet-file-input" type="file" accept=".txt,.json,.md" class="hidden">
+                    </label>
+                </div>
+                <textarea id="sheet-raw-text" rows="3" placeholder="Cole aqui a ficha do personagem (ex: Nome: Kaelen | Classe: Paladino 5 | PV: 44/44 | CA: 18 | Deslocamento: 9m)..." class="w-full text-xs bg-white border border-parchment-800/25 rounded-lg p-2 text-parchment-900 focus:outline-none focus:border-sky-600"></textarea>
+                <div class="flex items-center gap-2">
+                    <button id="btn-parse-sheet" class="flex-1 py-1.5 px-3 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold transition shadow flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                        <span>Ler Ficha e Gerar Token</span>
+                    </button>
+                </div>
+                <div id="sheet-parse-feedback" class="hidden text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5"></div>
+            </div>
+
+            <!-- 2. Criador Manual de Token (Herói, Inimigo ou Chefe) -->
+            <div class="bg-parchment-50 border border-parchment-800/20 rounded-xl p-3.5 shadow-sm space-y-2.5">
+                <h3 class="font-fantasy font-bold text-xs uppercase tracking-wider text-parchment-950 flex items-center gap-1.5">
+                    <i class="fa-solid fa-user-plus text-amber-700"></i> Criar Token Manualmente
+                </h3>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-parchment-800/80 mb-0.5">Nome</label>
+                        <input id="tok-form-name" type="text" placeholder="Ex: Goblin Chefe" class="w-full text-xs bg-white border border-parchment-800/25 rounded-lg px-2.5 py-1.5 text-parchment-900">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-parchment-800/80 mb-0.5">Tipo</label>
+                        <select id="tok-form-type" class="w-full text-xs bg-white border border-parchment-800/25 rounded-lg px-2 py-1.5 text-parchment-900 font-semibold">
+                            <option value="hero">🛡️ Herói (Personagem)</option>
+                            <option value="enemy">⚔️ Inimigo</option>
+                            <option value="boss">👑 Chefe / Monstro</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-parchment-800/80 mb-0.5">PV Máximo</label>
+                        <input id="tok-form-hp" type="number" min="1" max="9999" value="30" class="w-full text-xs bg-white border border-parchment-800/25 rounded-lg px-2.5 py-1.5 text-parchment-900 font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-parchment-800/80 mb-0.5">CA / Defesa</label>
+                        <input id="tok-form-ac" type="number" min="1" max="50" value="15" class="w-full text-xs bg-white border border-parchment-800/25 rounded-lg px-2.5 py-1.5 text-parchment-900 font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-parchment-800/80 mb-0.5">Retrato</label>
+                        <label class="cursor-pointer w-full py-1.5 px-2 rounded-lg bg-parchment-200 hover:bg-parchment-300 text-parchment-950 text-[11px] font-bold flex items-center justify-center gap-1 transition">
+                            <i class="fa-solid fa-camera"></i><span>Foto</span>
+                            <input id="tok-form-avatar" type="file" accept="image/*" class="hidden">
+                        </label>
+                    </div>
+                </div>
+                <button id="btn-create-custom-token" class="w-full py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-parchment-950 font-extrabold text-xs shadow transition flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-plus-circle"></i>
+                    <span>Adicionar Token na Arena</span>
+                </button>
+            </div>
+
+            <!-- 3. Gerenciador de Vida (PV) dos Tokens na Arena -->
+            <div class="bg-parchment-50 border border-parchment-800/20 rounded-xl p-3.5 shadow-sm space-y-2">
+                <div class="flex items-center justify-between">
+                    <h3 class="font-fantasy font-bold text-xs uppercase tracking-wider text-parchment-950 flex items-center gap-1.5">
+                        <i class="fa-solid fa-heart-pulse text-red-700"></i> Controle de Vida (PV)
+                    </h3>
+                    <div class="flex items-center gap-1">
+                        <span class="text-[10px] font-bold text-parchment-800/75">Valor:</span>
+                        <input id="hp-step-input" type="number" min="1" max="500" value="5" class="w-12 text-center text-xs font-extrabold bg-white border border-parchment-800/25 rounded px-1 py-0.5 text-parchment-950">
+                    </div>
+                </div>
+                <div id="battle-tokens-hp-list" class="space-y-2 max-h-64 overflow-y-auto pr-0.5">
+                    <!-- Lista dinâmica dos tokens com botões de -PV e +PV -->
+                </div>
+            </div>
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- ABA 3: ESCUDO DO MESTRE (CLIMA, NÉVOA, DADOS, ARENA DE BATALHA)   -->
+        <!-- ================================================================= -->
+        <div id="tab-content-gm" class="hidden flex-1 overflow-y-auto p-4 space-y-3.5">
+
+            <!-- 1. Clima Dinâmico & Turno do Dia -->
+            <div class="bg-parchment-50 border border-parchment-800/20 rounded-xl p-3.5 shadow-sm space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <h3 class="font-fantasy font-bold text-xs uppercase tracking-wider text-parchment-950 flex items-center gap-1.5">
+                        <i class="fa-solid fa-cloud-sun-rain text-sky-700"></i> Clima & Turno do Dia
+                    </h3>
+                    <button id="btn-roll-weather" class="px-2.5 py-1 rounded-lg bg-sky-800 hover:bg-sky-700 text-white text-[11px] font-bold transition">
+                        Sortear Clima
+                    </button>
+                </div>
+                <div id="weather-display" class="bg-sky-950/5 border border-sky-900/15 rounded-lg p-2 text-xs text-parchment-900">
+                    ☀️ <strong>Céu Limpo & Vento Brando:</strong> Visibilidade normal (+1 hex de alcance visual).
+                </div>
+                <div class="grid grid-cols-4 gap-1">
+                    <button data-time="Manhã" class="time-btn py-1 rounded-lg bg-amber-600 text-white text-[11px] font-bold">Manhã</button>
+                    <button data-time="Tarde" class="time-btn py-1 rounded-lg bg-parchment-200 text-parchment-900 text-[11px] font-semibold">Tarde</button>
+                    <button data-time="Noite" class="time-btn py-1 rounded-lg bg-parchment-200 text-parchment-900 text-[11px] font-semibold">Noite</button>
+                    <button data-time="Madrugada" class="time-btn py-1 rounded-lg bg-parchment-200 text-parchment-900 text-[11px] font-semibold">Madrug.</button>
+                </div>
+            </div>
+
+            <!-- 2. Controle Global de Névoa de Guerra & Marcadores -->
+            <div class="bg-parchment-50 border border-parchment-800/20 rounded-xl p-3.5 shadow-sm space-y-2.5">
+                <h3 class="font-fantasy font-bold text-xs uppercase tracking-wider text-parchment-950 flex items-center gap-1.5">
+                    <i class="fa-solid fa-eye-slash text-parchment-800"></i> Névoa de Guerra & Pins Táticos
+                </h3>
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="btn-fog-all" class="py-1.5 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition">
+                        <i class="fa-solid fa-cloud mr-1"></i>Cobrir Tudo
+                    </button>
+                    <button id="btn-reveal-all" class="py-1.5 px-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold transition">
+                        <i class="fa-solid fa-sun mr-1"></i>Revelar Tudo
+                    </button>
+                </div>
+                <div id="gm-pins-list" class="max-h-24 overflow-y-auto space-y-1 text-xs pt-1">
+                    <p class="text-[11px] text-parchment-800/65 italic">Nenhum pin tático colocado. Selecione a ferramenta "Pin" no topo e clique no mapa.</p>
+                </div>
+            </div>
+
+            <!-- 3. Rolador Rápido de Dados Poliédricos -->
+            <div class="bg-parchment-50 border border-parchment-800/20 rounded-xl p-3.5 shadow-sm space-y-2">
+                <div class="flex items-center justify-between">
+                    <h3 class="font-fantasy font-bold text-xs uppercase tracking-wider text-parchment-950 flex items-center gap-1.5">
+                        <i class="fa-solid fa-dice text-purple-700"></i> Rolador do Mestre
+                    </h3>
+                    <span id="gm-dice-result" class="text-xs font-extrabold px-2.5 py-0.5 rounded bg-purple-900 text-amber-200">
+                        Pronto
+                    </span>
+                </div>
+                <div class="grid grid-cols-7 gap-1">
+                    <button data-die="4" class="gm-die-btn py-1.5 rounded-lg bg-parchment-800 hover:bg-purple-800 text-amber-100 text-[11px] font-bold transition">d4</button>
+                    <button data-die="6" class="gm-die-btn py-1.5 rounded-lg bg-parchment-800 hover:bg-purple-800 text-amber-100 text-[11px] font-bold transition">d6</button>
+                    <button data-die="8" class="gm-die-btn py-1.5 rounded-lg bg-parchment-800 hover:bg-purple-800 text-amber-100 text-[11px] font-bold transition">d8</button>
+                    <button data-die="10" class="gm-die-btn py-1.5 rounded-lg bg-parchment-800 hover:bg-purple-800 text-amber-100 text-[11px] font-bold transition">d10</button>
+                    <button data-die="12" class="gm-die-btn py-1.5 rounded-lg bg-parchment-800 hover:bg-purple-800 text-amber-100 text-[11px] font-bold transition">d12</button>
+                    <button data-die="20" class="gm-die-btn py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-parchment-950 text-[11px] font-extrabold transition">d20</button>
+                    <button data-die="100" class="gm-die-btn py-1.5 rounded-lg bg-parchment-800 hover:bg-purple-800 text-amber-100 text-[11px] font-bold transition">d%</button>
+                </div>
+            </div>
+
+            <!-- 3.5 Gerador de Mapa Tático de Batalha (Battlemap Hexagonal) -->
+            <div class="bg-red-950/10 border border-red-900/25 rounded-xl p-3.5 shadow-sm space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <h3 class="font-fantasy font-bold text-xs uppercase tracking-wider text-red-950 flex items-center gap-1.5">
+                        <i class="fa-solid fa-swords text-red-800"></i> Arena de Batalha Hexagonal
+                    </h3>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-red-900 text-amber-100">1 hex = 1,5m</span>
+                </div>
+                <div class="flex gap-1.5">
+                    <select id="battle-biome-select" class="flex-1 text-xs font-semibold bg-white border border-parchment-800/25 rounded-lg px-2.5 py-1.5 text-parchment-900">
+                        <option value="floresta">🌲 Clareira na Floresta</option>
+                        <option value="masmorra">🏰 Masmorra de Pedra</option>
+                        <option value="caverna">🌋 Caverna & Magma</option>
+                        <option value="deserto">🏜️ Ruínas no Deserto</option>
+                        <option value="navio">⚓ Convés / Costa</option>
+                        <option value="gelo">❄️ Tundra Congelada</option>
+                    </select>
+                    <button id="btn-generate-battlemap" class="px-3 py-1.5 rounded-lg bg-red-800 hover:bg-red-700 text-white text-xs font-bold transition shadow flex items-center gap-1.5">
+                        <i class="fa-solid fa-chess-board"></i><span>Gerar</span>
+                    </button>
+                </div>
+
+                <!-- Controles Ativos durante o Combate -->
+                <div id="battle-controls-box" class="hidden pt-2 border-t border-red-900/15 space-y-2">
+                    <div class="flex flex-wrap items-center gap-1 text-[11px]">
+                        <button id="btn-add-hero-token" class="flex-1 py-1 px-2 rounded-lg bg-sky-700 hover:bg-sky-600 text-white font-bold transition">
+                            + Herói
+                        </button>
+                        <button id="btn-add-enemy-token" class="flex-1 py-1 px-2 rounded-lg bg-red-700 hover:bg-red-600 text-white font-bold transition">
+                            + Inimigo
+                        </button>
+                        <button id="btn-add-boss-token" class="flex-1 py-1 px-2 rounded-lg bg-purple-800 hover:bg-purple-700 text-white font-bold transition">
+                            + Chefe
+                        </button>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <span id="battle-status-text" class="text-[11px] font-semibold text-parchment-900">
+                            Clique em um token e depois no hex destino.
+                        </span>
+                        <button id="btn-exit-battlemap" class="px-2.5 py-1 rounded-lg bg-parchment-900 hover:bg-parchment-800 text-amber-200 text-[11px] font-bold transition shrink-0">
+                            <i class="fa-solid fa-map mr-1"></i>Voltar ao Mapa
+                        </button>
+                    </div>
+                    <!-- Barra Rápida de Vida (PV) do Token Selecionado na Arena -->
+                    <div id="selected-token-hp-bar" class="bg-white/90 border border-parchment-800/20 rounded-lg p-2 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div id="sel-tok-name" class="text-xs font-extrabold text-parchment-950 truncate">Nenhum selecionado</div>
+                            <div id="sel-tok-hp-text" class="text-[11px] font-bold text-emerald-800">PV: -- / --</div>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button data-hpdelta="-1" class="quick-hp-btn px-2 py-1 rounded bg-red-700 hover:bg-red-600 text-white text-[11px] font-extrabold">-1</button>
+                            <button data-hpdelta="-5" class="quick-hp-btn px-2 py-1 rounded bg-red-800 hover:bg-red-700 text-white text-[11px] font-extrabold">-5</button>
+                            <button data-hpdelta="5" class="quick-hp-btn px-2 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-extrabold">+5</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. Exportar / Importar Campanha Completa (.JSON) -->
+            <div class="bg-parchment-50 border border-parchment-800/20 rounded-xl p-3.5 shadow-sm flex items-center justify-between gap-2">
+                <span class="font-fantasy font-bold text-xs text-parchment-950">Backup da Mesa:</span>
+                <div class="flex items-center gap-1.5">
+                    <button id="btn-export-json" class="px-2.5 py-1.5 rounded-lg bg-parchment-900 hover:bg-parchment-800 text-amber-200 text-xs font-bold transition">
+                        <i class="fa-solid fa-download mr-1"></i>Exportar
+                    </button>
+                    <label class="cursor-pointer px-2.5 py-1.5 rounded-lg bg-parchment-200 hover:bg-parchment-300 text-parchment-950 text-xs font-bold transition">
+                        <i class="fa-solid fa-upload mr-1"></i>Importar
+                        <input id="import-json-input" type="file" accept=".json" class="hidden">
+                    </label>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- ===================================================================== -->
+    <!-- LÓGICA COMPLETA: HEXCRAWL, ESCUDO DO MESTRE & ARENA DE BATALHA        -->
+    <!-- ===================================================================== -->
+    <script>
+        const STORAGE_KEY = "dramodor_hexcrawl_campaign_v2";
+        const MAP_IMG_KEY = "dramodor_base_map_dataurl";
+
+        // Metadados dos Terrenos
+        const TERRAINS = {
+            cidade:   { label: "Cidade / Estrada", cost: 0.25, color: "#f59e0b", cr: "CR 1–3",  desc: "Centro urbano ou estrada patrulhada com estalagens, guildas e suprimentos." },
+            planicie: { label: "Planície",         cost: 0.50, color: "#84cc16", cr: "CR 1–4",  desc: "Campos abertos com boa visibilidade e deslocamento rápido para montarias." },
+            floresta: { label: "Floresta",         cost: 0.75, color: "#15803d", cr: "CR 2–6",  desc: "Matas densas com trilhas ocultas, ruínas élficas e emboscadas." },
+            deserto:  { label: "Deserto / Dunas",  cost: 0.75, color: "#d97706", cr: "CR 3–8",  desc: "Extensões áridas sob sol escaldante onde água e abrigo são vitais." },
+            montanha: { label: "Montanha",         cost: 1.00, color: "#78716c", cr: "CR 4–10", desc: "Desfiladeiros íngremes, minas antigas e covis de criaturas aladas." },
+            neve:     { label: "Neve / Geleira",   cost: 1.00, color: "#bae6fd", cr: "CR 5–11", desc: "Tundra congelada e picos nevados castigados por nevascas." },
+            pantano:  { label: "Pântano",          cost: 1.00, color: "#4d7c0f", cr: "CR 4–9",  desc: "Charcos traiçoeiros cobertos por névoa fétida e ruínas submersas." },
+            mar:      { label: "Mar / Oceano",     cost: 0.50, color: "#0284c7", cr: "CR 3–10", desc: "Águas navegáveis sujeitas a tempestades, recifes e corsários." }
+        };
+
+        // Pontos de Interesse e Capitais de Dramodor (Coordenadas no SVG 1024x768)
+        const DRAMODOR_LANDMARKS = [
+            { name: "Athismar", x: 405, y: 132, terrain: "cidade", cr: "CR 1–4", desc: "Capital fortificada do Norte na Boca Invernal, porto vital e sede da Guarda Ártica." },
+            { name: "Brumargenta", x: 355, y: 105, terrain: "neve", cr: "CR 4–7", desc: "Vila mineira encravada nas encostas geladas das Presas de Gelo." },
+            { name: "Ponta Gélida", x: 492, y: 82, terrain: "neve", cr: "CR 5–9", desc: "Posto avançado no extremo norte que vigia as geleiras." },
+            { name: "Fortaleza da Rocha", x: 452, y: 215, terrain: "montanha", cr: "CR 4–8", desc: "Cidadela esculpida na pedra dominando o passo central." },
+            { name: "Lariana", x: 478, y: 295, terrain: "cidade", cr: "CR 1–5", desc: "Joia central de Dramodor às margens do Lago Andar, ponto de encontro de mercadores e magos." },
+            { name: "Lança", x: 255, y: 315, terrain: "cidade", cr: "CR 2–5", desc: "Bastião ocidental que protege as terras férteis do Mar do Poente." },
+            { name: "Meridiana", x: 465, y: 472, terrain: "cidade", cr: "CR 2–6", desc: "Grande metrópole do Sul na fronteira entre a Serra e a Vastidão Dourada." },
+            { name: "Pântano dos Esquecidos", x: 705, y: 185, terrain: "pantano", cr: "CR 5–10", desc: "Terras alagadas a nordeste onde repousam templos afundados." },
+            { name: "Ninho do Corvo", x: 805, y: 395, terrain: "montanha", cr: "CR 6–11", desc: "Fortaleza nos Picos da Pena Negra, refúgio de cavaleiros sombrios." },
+            { name: "Vastidão Dourada", x: 595, y: 545, terrain: "deserto", cr: "CR 4–9", desc: "Mar de areia dourada cruzado por caravanas nômades e ruínas antigas." },
+            { name: "Mandíbula do Gêmeo", x: 205, y: 465, terrain: "mar", cr: "CR 3–7", desc: "Estreito marítimo famoso por correntes traiçoeiras e enseadas piratas." },
+            { name: "Perdallion", x: 225, y: 655, terrain: "floresta", cr: "CR 4–8", desc: "Porto isolado no extremo sudoeste voltado para o Mar da Tormenta." }
+        ];
+
+        // Tabelas de Encontros 1d6 por Terreno
+        const ENCOUNTER_TABLES = {
+            cidade: [
+                "1: Batedor de guilda rival oferece um mapa roubado por 25 po.",
+                "2: Patrulha da guarda revista viajantes em busca de contrabando.",
+                "3: Mercador exótico vende poções e pergaminhos com desconto.",
+                "4: Briga de taverna transborda para a praça principal.",
+                "5: Mensageiro ferido entrega uma carta selada antes de desmaiar.",
+                "6: Arauto anuncia recompensa por uma criatura vista nos arredores."
+            ],
+            planicie: [
+                "1: Caravana mercante acampada precisa de escolta até a próxima vila.",
+                "2: Manada de cavalos selvagens cruza a campina em disparada.",
+                "3: Batedores goblins montados em lobos observam o grupo à distância.",
+                "4: Monólito antigo coberto de runas indica um tesouro enterrado.",
+                "5: Tempestade súbita reduz a visibilidade pela metade por 4 horas.",
+                "6: Cavaleiro errante desafia o guerreiro mais forte para um duelo honrado."
+            ],
+            floresta: [
+                "1: Círculo de cogumelos brilhantes esconde uma passagem feérica.",
+                "2: Emboscada de bandidos escondidos nas copas das árvores.",
+                "3: Caçador local alerta sobre um urso-coruja faminto na trilha.",
+                "4: Estátua élfica coberta de musgo guarda um baú trancado.",
+                "5: Neblina espessa desorienta o navegador (teste de Sobrevivência CD 13).",
+                "6: Driade pede ajuda para purificar um riacho corrompido."
+            ],
+            montanha: [
+                "1: Deslizamento de pedras bloqueia a passagem estreita.",
+                "2: Ninho de grifos no topo de um penhasco acessível.",
+                "3: Entrada oculta de uma mina anã abandonada.",
+                "4: Wyvern sobrevoa o desfiladeiro em busca de presas.",
+                "5: Eremita sábio oferece abrigo em sua caverna aquecida.",
+                "6: Ponte de corda antiga balança sobre um abismo profundo."
+            ],
+            neve: [
+                "1: Nevasca severa exige teste de Constituição CD 13 contra exaustão.",
+                "2: Pegadas gigantes de um Yeti seguem paralelas à trilha.",
+                "3: Trenó abandonado contém suprimentos e um diário congelado.",
+                "4: Lobos invernais cercam o acampamento durante a noite.",
+                "5: Aurora boreal intensifica magias de adivinhação na região.",
+                "6: Patrulha de batedores de Athismar troca informações sobre perigos."
+            ],
+            pantano: [
+                "1: Fogo-fátuo tenta atrair o grupo para areia movediça.",
+                "2: Cabana sobre palafitas de uma bruxa alquimista.",
+                "3: Emboscada de homens-lagarto emergindo da água turva.",
+                "4: Esqueleto de dragão negro meio submerso no lodo.",
+                "5: Nuvem de insetos venenosos transmite febre do pântano.",
+                "6: Altar antigo emerge durante a maré baixa."
+            ],
+            deserto: [
+                "1: Tempestade de areia obriga o grupo a buscar abrigo imediato.",
+                "2: Oásis oculto protegido por nômades amigáveis.",
+                "3: Verme púrpura jovem provoca tremores sob as dunas.",
+                "4: Obelisco soterrado revela a entrada de uma tumba real.",
+                "5: Miragem enganosa desvia o grupo 1 hexágono da rota.",
+                "6: Escorpiões gigantes emergem ao redor da fogueira noturna."
+            ],
+            mar: [
+                "1: Navio mercante pede socorro após ataque de piratas.",
+                "2: Cardume gigante e águas calmas aceleram a navegação.",
+                "3: Recifes submersos exigem teste de Navegação CD 14.",
+                "4: Navio fantasma surge em meio à neblina noturna.",
+                "5: Ilhota não mapeada com destroços de um galeão antigo.",
+                "6: Serpente marinha emerge ao lado da embarcação."
+            ]
+        };
+
+        // Estado Global da Aplicação
+        let savedCustom = {};
+        try {
+            savedCustom = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+        } catch (e) {
+            savedCustom = {};
+        }
+
+        const state = {
+            tool: "move",           // move | inspect | fog | paint | pin
+            hexRadius: 14,          // 14 (P), 20 (M), 28 (G)
+            gridOpacity: 0.22,
+            hexes: [],              // Lista de objetos hexágono
+            selectedHexId: null,
+            partyHexId: null,
+            journeyPath: [],        // Histórico de pontos {x, y}
+            totalHexesWalked: 0,
+            totalDaysElapsed: 0,
+            customHexData: savedCustom,
+            battleMode: false,
+            battleBiome: "floresta",
+            battleHexes: [],
+            battleTokens: [],
+            selectedBattleTokenId: null,
+            scale: 1,
+            translateX: 0,
+            translateY: 0,
+            isDragging: false,
+            startX: 0,
+            startY: 0
+        };
+
+        const tooltip = document.getElementById("hex-tooltip");
+
+        // =========================================================================
+        // 1. CARREGAMENTO DA IMAGEM BASE DO MAPA (57oljczitdmh1.jpg / LOCALSTORAGE)
+        // =========================================================================
+        function initMapImageLayer() {
+            const imgEl = document.getElementById("dramodor-base-image");
+            const cachedUrl = localStorage.getItem(MAP_IMG_KEY);
+            if (cachedUrl) {
+                imgEl.setAttribute("href", cachedUrl);
+            }
+            imgEl.addEventListener("error", () => {
+                // Caso o arquivo local não exista no ambiente, mantém o fallback SVG visível
+                imgEl.style.display = "none";
+            });
+            imgEl.addEventListener("load", () => {
+                imgEl.style.display = "block";
+            });
+        }
+
+        // =========================================================================
+        // 2. CONSTRUÇÃO DA MALHA HEXAGONAL SOBRE DRAMODOR
+        // =========================================================================
+        function computeHexPolygonPoints(cx, cy, r) {
+            const pts = [];
+            for (let i = 0; i < 6; i++) {
+                const angle = (Math.PI / 180) * (60 * i);
+                const x = (cx + r * Math.cos(angle)).toFixed(1);
+                const y = (cy + r * Math.sin(angle)).toFixed(1);
+                pts.push(`${x},${y}`);
+            }
+            return pts.join(" ");
+        }
+
+        function inferTerrainAt(x, y) {
+            // Verifica proximidade com capitais/landmarks
+            for (const lm of DRAMODOR_LANDMARKS) {
+                if (Math.hypot(x - lm.x, y - lm.y) < 26) {
+                    return lm.terrain;
+                }
+            }
+            // Oceano nas bordas
+            if (x < 115 || x > 915 || y < 70 || y > 695) return "mar";
+            if ((x < 210 && y < 220) || (x > 790 && y < 140) || (x > 840 && y > 530)) return "mar";
+
+            // Regiões geográficas aproximadas de Dramodor
+            if (y < 195 && x > 245 && x < 530) return "neve";
+            if (x > 640 && y < 255) return "pantano";
+            if (y > 460 && x > 455 && x < 775) return "deserto";
+            if ((x > 370 && x < 560 && y > 190 && y < 265) || (x > 730 && y > 355 && y < 445)) return "montanha";
+            if ((x > 250 && x < 440 && y > 280 && y < 450) || (x > 755 && y > 500)) return "floresta";
+            return "planicie";
+        }
+
+        function findLandmarkNear(x, y) {
+            let best = null;
+            let bestDist = 28;
+            for (const lm of DRAMODOR_LANDMARKS) {
+                const d = Math.hypot(x - lm.x, y - lm.y);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = lm;
+                }
+            }
+            return best;
+        }
+
+        function hexAxialDistance(a, b) {
+            const dq = a.q - b.q;
+            const dr = a.axR - b.axR;
+            return (Math.abs(dq) + Math.abs(dq + dr) + Math.abs(dr)) / 2;
+        }
+
+        function buildHexGrid() {
+            const gridLayer = document.getElementById("hex-grid-layer");
+            const landmarksLayer = document.getElementById("landmarks-layer");
+            gridLayer.innerHTML = "";
+            landmarksLayer.innerHTML = "";
+            state.hexes = [];
+
+            const r = state.hexRadius;
+            const horiz = 1.5 * r;
+            const vert = Math.sqrt(3) * r;
+            const cols = Math.ceil(1024 / horiz) + 1;
+            const rows = Math.ceil(768 / vert) + 1;
+
+            for (let c = 0; c < cols; c++) {
+                const cx = c * horiz;
+                const yOffset = (c % 2 === 1) ? vert / 2 : 0;
+                for (let rIdx = 0; rIdx < rows; rIdx++) {
+                    const cy = rIdx * vert + yOffset;
+                    if (cx > 1024 + r || cy > 768 + r) continue;
+
+                    const id = `H${String(c + 1).padStart(2, "0")}-${String(rIdx + 1).padStart(2, "0")}`;
+                    const q = c;
+                    const axR = rIdx - (c - (c & 1)) / 2;
+                    const lm = findLandmarkNear(cx, cy);
+                    const custom = state.customHexData[id] || {};
+                    const terrain = custom.terrain || inferTerrainAt(cx, cy);
+
+                    const hexObj = {
+                        id,
+                        c,
+                        r: rIdx,
+                        q,
+                        axR,
+                        cx,
+                        cy,
+                        terrain,
+                        landmark: lm,
+                        fog: Boolean(custom.fog),
+                        notes: custom.notes || "",
+                        pin: custom.pin || null
+                    };
+                    state.hexes.push(hexObj);
+
+                    const poly = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+                    poly.setAttribute("id", `poly-${id}`);
+                    poly.setAttribute("points", computeHexPolygonPoints(cx, cy, r));
+                    poly.classList.add("hex-cell");
+                    gridLayer.appendChild(poly);
+
+                    poly.addEventListener("click", () => handleHexClick(hexObj));
+                    poly.addEventListener("mouseenter", () => showHexTooltip(hexObj));
+                    poly.addEventListener("mousemove", (e) => {
+                        tooltip.style.left = `${Math.min(e.clientX + 14, window.innerWidth - 220)}px`;
+                        tooltip.style.top = `${Math.min(e.clientY + 14, window.innerHeight - 75)}px`;
+                    });
+                    poly.addEventListener("mouseleave", () => tooltip.classList.add("hidden"));
+                }
+            }
+
+            // Posiciona inicialmente o grupo em Athismar (ou restaura posição salva)
+            if (!state.partyHexId || !state.hexes.some(h => h.id === state.partyHexId)) {
+                const startHex = findClosestHex(405, 132);
+                state.partyHexId = startHex.id;
+                state.journeyPath = [{ x: startHex.cx, y: startHex.cy }];
+            }
+            if (!state.selectedHexId || !state.hexes.some(h => h.id === state.selectedHexId)) {
+                state.selectedHexId = state.partyHexId;
+            }
+
+            // Renderiza rótulos discretos das capitais principais
+            for (const lm of DRAMODOR_LANDMARKS) {
+                if (lm.terrain !== "cidade") continue;
+                const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+                g.setAttribute("transform", `translate(${lm.x}, ${lm.y - 14})`);
+                g.setAttribute("filter", "url(#dropShadow)");
+
+                const bg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+                const w = lm.name.length * 7.2 + 16;
+                bg.setAttribute("x", -w / 2);
+                bg.setAttribute("y", -10);
+                bg.setAttribute("width", w);
+                bg.setAttribute("height", 16);
+                bg.setAttribute("rx", 4);
+                bg.setAttribute("fill", "#1c140d");
+                bg.setAttribute("fill-opacity", "0.85");
+                bg.setAttribute("stroke", "#f59e0b");
+                bg.setAttribute("stroke-width", "0.9");
+
+                const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                txt.setAttribute("text-anchor", "middle");
+                txt.setAttribute("y", 1.5);
+                txt.setAttribute("font-family", "Cinzel, serif");
+                txt.setAttribute("font-weight", "700");
+                txt.setAttribute("font-size", "9.5");
+                txt.setAttribute("fill", "#fde68a");
+                txt.textContent = lm.name.toUpperCase();
+
+                g.appendChild(bg);
+                g.appendChild(txt);
+                landmarksLayer.appendChild(g);
+            }
+
+            refreshAllHexVisuals();
+            updatePartyTokenVisual();
+            renderGmPinsOnMap();
+            const sel = state.hexes.find(h => h.id === state.selectedHexId);
+            if (sel) updateSidePanel(sel);
+        }
+
+        function findClosestHex(x, y) {
+            let best = state.hexes[0];
+            let minD = Infinity;
+            for (const h of state.hexes) {
+                const d = Math.hypot(h.cx - x, h.cy - y);
+                if (d < minD) {
+                    minD = d;
+                    best = h;
+                }
+            }
+            return best;
+        }
+
+        function refreshAllHexVisuals() {
+            const partyHex = state.hexes.find(h => h.id === state.partyHexId);
+            for (const h of state.hexes) {
+                const poly = document.getElementById(`poly-${h.id}`);
+                if (!poly) continue;
+                const tMeta = TERRAINS[h.terrain] || TERRAINS.planicie;
+
+                poly.classList.toggle("hex-selected", h.id === state.selectedHexId);
+                const isNeighbor = partyHex && hexAxialDistance(h, partyHex) === 1;
+                poly.classList.toggle("hex-neighbor", Boolean(isNeighbor));
+
+                if (h.fog) {
+                    poly.style.fill = "#0f172a";
+                    poly.style.fillOpacity = "0.86";
+                    poly.style.stroke = "#334155";
+                    poly.style.strokeWidth = "0.8px";
+                } else {
+                    poly.style.fill = tMeta.color;
+                    poly.style.fillOpacity = String(state.gridOpacity * 0.45);
+                    poly.style.stroke = "#fef3c7";
+                    poly.style.strokeOpacity = String(Math.max(0.14, state.gridOpacity + 0.15));
+                    poly.style.strokeWidth = "0.75px";
+                }
+            }
+        }
+
+        function showHexTooltip(h) {
+            const partyHex = state.hexes.find(item => item.id === state.partyHexId);
+            const distHex = partyHex ? hexAxialDistance(h, partyHex) : 0;
+            const tMeta = TERRAINS[h.terrain] || TERRAINS.planicie;
+
+            document.getElementById("tooltip-title").textContent = h.landmark ? `${h.landmark.name} (${h.id})` : `Hex ${h.id}`;
+            document.getElementById("tooltip-dist").textContent = `${distHex} hex (${distHex * 15} km)`;
+            document.getElementById("tooltip-terrain").textContent = h.fog ? "Área Inexplorada (Névoa)" : tMeta.label;
+            document.getElementById("tooltip-cost").textContent = `${String(tMeta.cost).replace(".", ",")} dia`;
+            tooltip.classList.remove("hidden");
+        }
+
+        // =========================================================================
+        // 3. INTERAÇÃO COM HEXÁGONOS (MOVER, INSPECIONAR, NÉVOA, PINTAR, PIN)
+        // =========================================================================
+        function saveCustomHex(h) {
+            state.customHexData[h.id] = {
+                terrain: h.terrain,
+                fog: h.fog,
+                notes: h.notes,
+                pin: h.pin
+            };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state.customHexData));
+        }
+
+        function handleHexClick(h) {
+            state.selectedHexId = h.id;
+
+            if (state.tool === "move") {
+                movePartyToHex(h);
+            } else if (state.tool === "fog") {
+                h.fog = !h.fog;
+                saveCustomHex(h);
+                refreshAllHexVisuals();
+            } else if (state.tool === "paint") {
+                const chosenTerrain = document.getElementById("paint-terrain-select").value;
+                h.terrain = chosenTerrain;
+                h.fog = false;
+                saveCustomHex(h);
+                refreshAllHexVisuals();
+            } else if (state.tool === "pin") {
+                const pinType = document.getElementById("pin-type-select").value;
+                if (h.pin && h.pin.type === pinType) {
+                    h.pin = null; // Remove se clicar novamente com o mesmo pin
+                } else {
+                    const labels = { quest: "Missão", danger: "Perigo", camp: "Acampamento", treasure: "Tesouro", npc: "NPC" };
+                    h.pin = { type: pinType, title: `${labels[pinType]} (${h.id})` };
+                }
+                saveCustomHex(h);
+                renderGmPinsOnMap();
+                refreshGmPinsList();
+            }
+
+            refreshAllHexVisuals();
+            updateSidePanel(h);
+        }
+
+        function movePartyToHex(targetHex) {
+            const currentHex = state.hexes.find(h => h.id === state.partyHexId);
+            if (!currentHex || currentHex.id === targetHex.id) return;
+
+            const steps = hexAxialDistance(currentHex, targetHex);
+            const tMeta = TERRAINS[targetHex.terrain] || TERRAINS.planicie;
+
+            state.partyHexId = targetHex.id;
+            state.totalHexesWalked += steps;
+            state.totalDaysElapsed += steps * tMeta.cost;
+            state.journeyPath.push({ x: targetHex.cx, y: targetHex.cy });
+
+            // Revela automaticamente o hexágono destino e vizinhos imediatos
+            targetHex.fog = false;
+            saveCustomHex(targetHex);
+            for (const neighbor of state.hexes) {
+                if (hexAxialDistance(neighbor, targetHex) === 1 && neighbor.fog) {
+                    neighbor.fog = false;
+                    saveCustomHex(neighbor);
+                }
+            }
+
+            updatePartyTokenVisual();
+            refreshAllHexVisuals();
+            updateSidePanel(targetHex);
+        }
+
+        function updatePartyTokenVisual() {
+            const pHex = state.hexes.find(h => h.id === state.partyHexId);
+            if (!pHex) return;
+
+            const token = document.getElementById("party-token");
+            token.setAttribute("transform", `translate(${pHex.cx}, ${pHex.cy})`);
+
+            const polyPoints = state.journeyPath.map(p => `${p.x},${p.y}`).join(" ");
+            document.getElementById("journey-polyline").setAttribute("points", polyPoints);
+
+            const posName = pHex.landmark ? `${pHex.landmark.name} (${pHex.id})` : `Região ${pHex.id}`;
+            document.getElementById("hud-party-pos").textContent = posName;
+            document.getElementById("hud-distance").textContent = `${state.totalHexesWalked * 15} km`;
+            document.getElementById("hud-days").textContent = `${state.totalDaysElapsed.toFixed(2).replace(".", ",")} dias`;
+        }
+
+        function updateSidePanel(h) {
+            const tMeta = TERRAINS[h.terrain] || TERRAINS.planicie;
+            const partyHex = state.hexes.find(item => item.id === state.partyHexId);
+            const distHex = partyHex ? hexAxialDistance(h, partyHex) : 0;
+
+            document.getElementById("panel-hex-coord").textContent = `HEX ${h.id}`;
+            document.getElementById("panel-hex-title").textContent = h.landmark ? h.landmark.name : `Terras de ${tMeta.label}`;
+            document.getElementById("panel-terrain-badge").textContent = tMeta.label;
+            document.getElementById("panel-hex-desc").textContent = h.landmark ? h.landmark.desc : tMeta.desc;
+            document.getElementById("panel-hex-cost").textContent = `${String(tMeta.cost).replace(".", ",")} dia`;
+            document.getElementById("panel-hex-dist").textContent = `${distHex} hex (${distHex * 15} km)`;
+            document.getElementById("panel-hex-cr").textContent = h.landmark ? h.landmark.cr : tMeta.cr;
+            document.getElementById("hex-notes-input").value = h.notes || "";
+        }
+
+        // =========================================================================
+        // 4. PINS TÁTICOS DO MESTRE NO MAPA
+        // =========================================================================
+        const PIN_ICONS = {
+            quest: "📜",
+            danger: "💀",
+            camp: "⛺",
+            treasure: "💎",
+            npc: "🛡️"
+        };
+
+        function renderGmPinsOnMap() {
+            const layer = document.getElementById("gm-pins-layer");
+            layer.innerHTML = "";
+            for (const h of state.hexes) {
+                if (!h.pin) continue;
+                const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                txt.setAttribute("x", h.cx);
+                txt.setAttribute("y", h.cy + 4);
+                txt.setAttribute("text-anchor", "middle");
+                txt.setAttribute("font-size", "13");
+                txt.setAttribute("filter", "url(#dropShadow)");
+                txt.textContent = PIN_ICONS[h.pin.type] || "📍";
+                layer.appendChild(txt);
+            }
+        }
+
+        function refreshGmPinsList() {
+            const listEl = document.getElementById("gm-pins-list");
+            const pinnedHexes = state.hexes.filter(h => h.pin);
+            if (pinnedHexes.length === 0) {
+                listEl.innerHTML = `<p class="text-[11px] text-parchment-800/65 italic">Nenhum pin tático colocado. Selecione "Pin" no topo e clique no mapa.</p>`;
+                return;
+            }
+            listEl.innerHTML = "";
+            for (const h of pinnedHexes) {
+                const row = document.createElement("div");
+                row.className = "flex items-center justify-between bg-parchment-100 border border-parchment-800/15 rounded-lg px-2 py-1";
+                row.innerHTML = `
+                    <button class="text-left font-semibold text-parchment-950 hover:text-amber-700 truncate flex-1">
+                        ${PIN_ICONS[h.pin.type] || "📍"} ${h.pin.title}
+                    </button>
+                    <button class="text-red-700 hover:text-red-500 px-1 font-bold" title="Remover Pin">×</button>
+                `;
+                row.children[0].addEventListener("click", () => {
+                    state.selectedHexId = h.id;
+                    refreshAllHexVisuals();
+                    updateSidePanel(h);
+                });
+                row.children[1].addEventListener("click", () => {
+                    h.pin = null;
+                    saveCustomHex(h);
+                    renderGmPinsOnMap();
+                    refreshGmPinsList();
+                });
+                listEl.appendChild(row);
+            }
+        }
+
+        // =========================================================================
+        // 5. BUSCA RÁPIDA DE CIDADES E HEXÁGONOS
+        // =========================================================================
+        function initSearch() {
+            const input = document.getElementById("search-input");
+            const results = document.getElementById("search-results");
+
+            input.addEventListener("input", () => {
+                const q = input.value.trim().toLowerCase();
+                if (!q) {
+                    results.classList.add("hidden");
+                    return;
+                }
+                const matches = [];
+                for (const lm of DRAMODOR_LANDMARKS) {
+                    if (lm.name.toLowerCase().includes(q)) {
+                        const hex = findClosestHex(lm.x, lm.y);
+                        matches.push({ label: lm.name, sub: `${TERRAINS[lm.terrain].label} • ${hex.id}`, hex });
+                    }
+                }
+                for (const h of state.hexes) {
+                    if (h.id.toLowerCase().includes(q) && matches.length < 8) {
+                        matches.push({ label: `Hexágono ${h.id}`, sub: TERRAINS[h.terrain].label, hex: h });
+                    }
+                }
+
+                results.innerHTML = "";
+                if (matches.length === 0) {
+                    results.innerHTML = `<div class="px-3 py-2 text-xs text-amber-200/60">Nenhum local encontrado.</div>`;
+                } else {
+                    for (const m of matches.slice(0, 7)) {
+                        const btn = document.createElement("button");
+                        btn.className = "w-full text-left px-3 py-2 hover:bg-amber-500/20 border-b border-amber-500/10 transition block";
+                        btn.innerHTML = `<div class="text-xs font-bold text-amber-200">${m.label}</div><div class="text-[10px] text-amber-100/65">${m.sub}</div>`;
+                        btn.addEventListener("click", () => {
+                            state.selectedHexId = m.hex.id;
+                            state.scale = 1.65;
+                            state.translateX = (512 - m.hex.cx) * 0.75;
+                            state.translateY = (384 - m.hex.cy) * 0.75;
+                            applyTransform();
+                            refreshAllHexVisuals();
+                            updateSidePanel(m.hex);
+                            results.classList.add("hidden");
+                            input.value = m.label;
+                        });
+                        results.appendChild(btn);
+                    }
+                }
+                results.classList.remove("hidden");
+            });
+
+            document.addEventListener("click", (e) => {
+                if (!input.contains(e.target) && !results.contains(e.target)) {
+                    results.classList.add("hidden");
+                }
+            });
+        }
+
+        // =========================================================================
+        // 6. EVENTOS DE INTERFACE, FERRAMENTAS DO MESTRE E CONTROLES DE CÂMERA
+        // =========================================================================
+        let pendingAvatarDataUrl = null;
+
+        function applyTransform() {
+            const layer = document.getElementById("map-transform-layer");
+            if (layer) {
+                layer.style.transform = `translate(${state.translateX}px, ${state.translateY}px) scale(${state.scale})`;
+            }
+        }
+
+        function initEvents() {
+// ... existing code ... -->
+            // Alternar Abas Laterais (Hexágono vs Tokens & Fichas vs Escudo do Mestre)
+            const sideDrawer = document.getElementById("side-drawer");
+            const tabHexBtn = document.getElementById("tab-btn-hex");
+            const tabTokensBtn = document.getElementById("tab-btn-tokens");
+            const tabGmBtn = document.getElementById("tab-btn-gm");
+            const tabHexContent = document.getElementById("tab-content-hex");
+            const tabTokensContent = document.getElementById("tab-content-tokens");
+            const tabGmContent = document.getElementById("tab-content-gm");
+            let isDrawerOpen = false;
+
+            function resetAllTabStyles() {
+                [tabHexContent, tabTokensContent, tabGmContent].forEach(el => el.classList.add("hidden"));
+                [tabHexBtn, tabTokensBtn, tabGmBtn].forEach(btn => {
+                    btn.classList.remove("border-amber-400", "text-amber-300");
+                    btn.classList.add("border-transparent", "text-amber-100/65");
+                });
+            }
+
+            function activateHexTab() {
+                resetAllTabStyles();
+                tabHexContent.classList.remove("hidden");
+                tabHexBtn.classList.add("border-amber-400", "text-amber-300");
+                tabHexBtn.classList.remove("border-transparent", "text-amber-100/65");
+            }
+
+            function activateTokensTab() {
+                resetAllTabStyles();
+                tabTokensContent.classList.remove("hidden");
+                tabTokensBtn.classList.add("border-amber-400", "text-amber-300");
+                tabTokensBtn.classList.remove("border-transparent", "text-amber-100/65");
+                refreshTokensHpList();
+            }
+
+            function activateGmTab() {
+                resetAllTabStyles();
+                tabGmContent.classList.remove("hidden");
+                tabGmBtn.classList.add("border-amber-400", "text-amber-300");
+                tabGmBtn.classList.remove("border-transparent", "text-amber-100/65");
+                refreshGmPinsList();
+            }
+
+            function setDrawerOpen(open, targetTab = null) {
+                isDrawerOpen = open;
+                if (open) {
+                    sideDrawer.classList.remove("translate-x-full");
+                    if (targetTab === "gm") activateGmTab();
+                    else if (targetTab === "tokens") activateTokensTab();
+                    else if (targetTab === "hex") activateHexTab();
+                } else {
+                    sideDrawer.classList.add("translate-x-full");
+                }
+            }
+
+            tabHexBtn.addEventListener("click", activateHexTab);
+            tabTokensBtn.addEventListener("click", activateTokensTab);
+            tabGmBtn.addEventListener("click", activateGmTab);
+
+            document.getElementById("btn-open-hex-drawer").addEventListener("click", () => {
+                if (isDrawerOpen && !tabHexContent.classList.contains("hidden")) {
+                    setDrawerOpen(false);
+                } else {
+                    setDrawerOpen(true, "hex");
+                }
+            });
+
+            document.getElementById("btn-open-tokens-drawer").addEventListener("click", () => {
+                if (isDrawerOpen && !tabTokensContent.classList.contains("hidden")) {
+                    setDrawerOpen(false);
+                } else {
+                    setDrawerOpen(true, "tokens");
+                }
+            });
+
+            document.getElementById("btn-open-gm-drawer").addEventListener("click", () => {
+                if (isDrawerOpen && !tabGmContent.classList.contains("hidden")) {
+                    setDrawerOpen(false);
+                } else {
+                    setDrawerOpen(true, "gm");
+                }
+            });
+
+            document.getElementById("btn-edge-drawer-toggle").addEventListener("click", () => {
+                setDrawerOpen(!isDrawerOpen, "tokens");
+            });
+
+            document.getElementById("btn-close-drawer").addEventListener("click", () => {
+                setDrawerOpen(false);
+            });
+
+            // Eventos da Aba Tokens & Leitor de Ficha de RPG
+            document.getElementById("sheet-file-input").addEventListener("change", (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    document.getElementById("sheet-raw-text").value = ev.target.result;
+                };
+                reader.readAsText(file);
+            });
+
+            document.getElementById("btn-parse-sheet").addEventListener("click", () => {
+                const raw = document.getElementById("sheet-raw-text").value.trim();
+                if (!raw) return;
+                const parsed = parseRpgSheetText(raw);
+                spawnBattleToken("hero", {
+                    name: parsed.name,
+                    maxHp: parsed.maxHp,
+                    hp: parsed.hp,
+                    ac: parsed.ac,
+                    speed: parsed.speed,
+                    subtitle: parsed.subtitle
+                });
+                const fb = document.getElementById("sheet-parse-feedback");
+                fb.textContent = `Token "${parsed.name}" criado! (PV: ${parsed.hp}/${parsed.maxHp} • CA: ${parsed.ac} • Desloc.: ${parsed.speed}m)`;
+                fb.classList.remove("hidden");
+            });
+
+            document.getElementById("tok-form-avatar").addEventListener("change", (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    pendingAvatarDataUrl = ev.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+
+            document.getElementById("btn-create-custom-token").addEventListener("click", () => {
+                const nameInput = document.getElementById("tok-form-name");
+                const type = document.getElementById("tok-form-type").value;
+                const maxHp = Math.max(1, parseInt(document.getElementById("tok-form-hp").value, 10) || 20);
+                const ac = Math.max(1, parseInt(document.getElementById("tok-form-ac").value, 10) || 12);
+                const customName = nameInput.value.trim();
+
+                spawnBattleToken(type, {
+                    name: customName || null,
+                    maxHp,
+                    hp: maxHp,
+                    ac,
+                    avatar: pendingAvatarDataUrl
+                });
+                nameInput.value = "";
+                pendingAvatarDataUrl = null;
+            });
+
+            document.querySelectorAll(".quick-hp-btn").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    const delta = parseInt(btn.dataset.hpdelta, 10);
+                    if (state.selectedBattleTokenId) {
+                        adjustTokenHp(state.selectedBattleTokenId, delta);
+                    }
+                });
+            });
+
+            // Atalhos de teclado: Tab alterna o painel do mestre; Esc fecha o painel
+            window.addEventListener("keydown", (e) => {
+                if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT") return;
+                if (e.key === "Tab") {
+                    e.preventDefault();
+                    setDrawerOpen(!isDrawerOpen);
+                } else if (e.key === "Escape" && isDrawerOpen) {
+                    setDrawerOpen(false);
+                }
+            });
+
+            // Botão Tela Cheia (Fullscreen)
+            document.getElementById("btn-fullscreen").addEventListener("click", () => {
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen().catch(() => {});
+                } else {
+                    document.exitFullscreen().catch(() => {});
+                }
+            });
+
+            // Botão Mover Grupo no Painel Lateral
+            document.getElementById("btn-move-party-here").addEventListener("click", () => {
+                const target = state.hexes.find(h => h.id === state.selectedHexId);
+                if (target) movePartyToHex(target);
+            });
+
+            // Zerar Rota
+            document.getElementById("btn-reset-journey").addEventListener("click", () => {
+                const pHex = state.hexes.find(h => h.id === state.partyHexId);
+                state.totalHexesWalked = 0;
+                state.totalDaysElapsed = 0;
+                state.journeyPath = pHex ? [{ x: pHex.cx, y: pHex.cy }] : [];
+                updatePartyTokenVisual();
+            });
+
+            // Rolador de Encontros 1d6
+            document.getElementById("btn-roll-encounter").addEventListener("click", () => {
+                const h = state.hexes.find(item => item.id === state.selectedHexId) || state.hexes[0];
+                const table = ENCOUNTER_TABLES[h.terrain] || ENCOUNTER_TABLES.planicie;
+                const roll = Math.floor(Math.random() * 6);
+                document.getElementById("encounter-result-box").innerHTML = `
+                    <div class="font-bold text-amber-900 mb-0.5">🎲 Resultado (${TERRAINS[h.terrain].label}):</div>
+                    <div>${table[roll]}</div>
+                `;
+            });
+
+            // Salvar Notas do Hexágono
+            document.getElementById("hex-notes-input").addEventListener("input", (e) => {
+                const h = state.hexes.find(item => item.id === state.selectedHexId);
+                if (!h) return;
+                h.notes = e.target.value;
+                saveCustomHex(h);
+                const badge = document.getElementById("notes-saved-badge");
+                badge.style.opacity = "1";
+                clearTimeout(badge._timer);
+                badge._timer = setTimeout(() => { badge.style.opacity = "0"; }, 1200);
+            });
+
+            // Escudo do Mestre: Clima Dinâmico
+            const WEATHER_LIST = [
+                "☀️ <strong>Céu Limpo & Vento Brando:</strong> Visibilidade normal (+1 hex de alcance visual).",
+                "🌧️ <strong>Chuva Persistente:</strong> Terreno lamacento (+0,25 dia no custo de viagem) e desvantagem em Percepção.",
+                "🌫️ <strong>Neblina Densa:</strong> Visibilidade reduzida aos hexágonos imediatamente adjacentes.",
+                "⛈️ <strong>Tempestade Severa:</strong> Marcha forçada impõe teste de Constituição CD 13.",
+                "🌬️ <strong>Ventos Gelados do Norte:</strong> Exige fogueira ou agasalhos durante o descanso longo."
+            ];
+            document.getElementById("btn-roll-weather").addEventListener("click", () => {
+                const w = WEATHER_LIST[Math.floor(Math.random() * WEATHER_LIST.length)];
+                document.getElementById("weather-display").innerHTML = w;
+            });
+
+            // Turno do Dia
+            document.querySelectorAll(".time-btn").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    document.querySelectorAll(".time-btn").forEach(b => {
+                        b.className = "time-btn py-1 rounded-lg bg-parchment-200 text-parchment-900 text-[11px] font-semibold";
+                    });
+                    btn.className = "time-btn py-1 rounded-lg bg-amber-600 text-white text-[11px] font-bold";
+                });
+            });
+
+            // Névoa de Guerra Global
+            document.getElementById("btn-fog-all").addEventListener("click", () => {
+                for (const h of state.hexes) {
+                    if (h.id !== state.partyHexId) {
+                        h.fog = true;
+                        saveCustomHex(h);
+                    }
+                }
+                refreshAllHexVisuals();
+            });
+
+            document.getElementById("btn-reveal-all").addEventListener("click", () => {
+                for (const h of state.hexes) {
+                    h.fog = false;
+                    saveCustomHex(h);
+                }
+                refreshAllHexVisuals();
+            });
+
+            // Rolador Rápido de Dados
+            document.querySelectorAll(".gm-die-btn").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    const sides = parseInt(btn.dataset.die, 10);
+                    const roll = Math.floor(Math.random() * sides) + 1;
+                    document.getElementById("gm-dice-result").textContent = `1d${sides} ➔ ${roll}`;
+                });
+            });
+
+            // Exportar / Importar JSON
+            document.getElementById("btn-export-json").addEventListener("click", () => {
+                const payload = {
+                    hexRadius: state.hexRadius,
+                    partyHexId: state.partyHexId,
+                    journeyPath: state.journeyPath,
+                    totalHexesWalked: state.totalHexesWalked,
+                    totalDaysElapsed: state.totalDaysElapsed,
+                    customHexData: state.customHexData
+                };
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "campanha-dramodor.json";
+                a.click();
+                URL.revokeObjectURL(url);
+            });
+
+            document.getElementById("import-json-input").addEventListener("change", (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    try {
+                        const data = JSON.parse(ev.target.result);
+                        if (data.customHexData) {
+                            state.customHexData = data.customHexData;
+                            localStorage.setItem(STORAGE_KEY, JSON.stringify(state.customHexData));
+                        }
+                        if (data.hexRadius) state.hexRadius = data.hexRadius;
+                        if (data.partyHexId) state.partyHexId = data.partyHexId;
+                        if (data.journeyPath) state.journeyPath = data.journeyPath;
+                        if (typeof data.totalHexesWalked === "number") state.totalHexesWalked = data.totalHexesWalked;
+                        if (typeof data.totalDaysElapsed === "number") state.totalDaysElapsed = data.totalDaysElapsed;
+                        buildHexGrid();
+                        refreshGmPinsList();
+                    } catch (err) {}
+                };
+                reader.readAsText(file);
+            });
+
+            // Gerador de Mapa Tático de Batalha (Battlemap Hexagonal)
+            document.getElementById("btn-generate-battlemap").addEventListener("click", () => {
+                const biome = document.getElementById("battle-biome-select").value;
+                generateBattleMap(biome);
+            });
+
+            document.getElementById("btn-exit-battlemap").addEventListener("click", () => {
+                exitBattleMap();
+            });
+
+            document.getElementById("btn-add-hero-token").addEventListener("click", () => {
+                spawnBattleToken("hero");
+            });
+
+            document.getElementById("btn-add-enemy-token").addEventListener("click", () => {
+                spawnBattleToken("enemy");
+            });
+
+            document.getElementById("btn-add-boss-token").addEventListener("click", () => {
+                spawnBattleToken("boss");
+            });
+
+            // Tamanho dos Hexágonos (Pequeno, Médio, Grande)
+            document.querySelectorAll(".hex-size-btn").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    state.hexRadius = parseInt(btn.dataset.size, 10);
+                    document.querySelectorAll(".hex-size-btn").forEach(b => {
+                        b.className = "hex-size-btn px-1.5 py-0.5 rounded text-[11px] font-bold text-amber-200 hover:bg-white/10";
+                    });
+                    btn.className = "hex-size-btn px-1.5 py-0.5 rounded text-[11px] font-bold bg-amber-500 text-parchment-950";
+                    buildHexGrid();
+                });
+            });
+
+            // Opacidade da Grade
+            const opacitySlider = document.getElementById("grid-opacity-slider");
+            if (opacitySlider) {
+                opacitySlider.addEventListener("input", (e) => {
+                    state.gridOpacity = parseInt(e.target.value, 10) / 100;
+                    refreshAllHexVisuals();
+                });
+            }
+
+            // Zoom & Pan no Viewport
+            const viewport = document.getElementById("map-viewport");
+            document.getElementById("btn-zoom-in").addEventListener("click", () => {
+                state.scale = Math.min(3.2, state.scale + 0.25);
+                applyTransform();
+            });
+            document.getElementById("btn-zoom-out").addEventListener("click", () => {
+                state.scale = Math.max(0.75, state.scale - 0.25);
+                applyTransform();
+            });
+            document.getElementById("btn-reset-view").addEventListener("click", () => {
+                state.scale = 1;
+                state.translateX = 0;
+                state.translateY = 0;
+                applyTransform();
+            });
+            document.getElementById("btn-center-party").addEventListener("click", () => {
+                const pHex = state.hexes.find(h => h.id === state.partyHexId);
+                if (!pHex) return;
+                state.scale = 1.65;
+                state.translateX = (512 - pHex.cx) * 0.75;
+                state.translateY = (384 - pHex.cy) * 0.75;
+                applyTransform();
+            });
+
+            viewport.addEventListener("wheel", (e) => {
+                e.preventDefault();
+                const delta = e.deltaY < 0 ? 0.15 : -0.15;
+                state.scale = Math.min(3.4, Math.max(0.75, state.scale + delta));
+                applyTransform();
+            }, { passive: false });
+
+            viewport.addEventListener("mousedown", (e) => {
+                if (e.button !== 0) return;
+                state.isDragging = true;
+                state.startX = e.clientX - state.translateX;
+                state.startY = e.clientY - state.translateY;
+            });
+
+            window.addEventListener("mousemove", (e) => {
+                if (!state.isDragging) return;
+                state.translateX = e.clientX - state.startX;
+                state.translateY = e.clientY - state.startY;
+                applyTransform();
+            });
+
+            window.addEventListener("mouseup", () => {
+                state.isDragging = false;
+            });
+        }
+
+        // =========================================================================
+        // 7. GERADOR DE ARENA DE BATALHA HEXAGONAL TÁTICA (BATTLEMAP)
+        // =========================================================================
+        const BATTLE_BIOMES = {
+            floresta: { name: "Clareira na Floresta", bg: "#2d4227", stroke: "#86efac", obsEmoji: "🌲", obsLabel: "Árvore (Cobertura)", hazardColor: "#1d4ed8", hazardLabel: "Riacho" },
+            masmorra: { name: "Masmorra de Pedra",    bg: "#292524", stroke: "#d6d3d1", obsEmoji: "🧱", obsLabel: "Pilar de Pedra",    hazardColor: "#090d16", hazardLabel: "Abismo" },
+            caverna:  { name: "Caverna & Magma",      bg: "#2c1614", stroke: "#fca5a5", obsEmoji: "🪨", obsLabel: "Estalagmite",       hazardColor: "#ea580c", hazardLabel: "Fenda de Lava" },
+            deserto:  { name: "Ruínas no Deserto",    bg: "#785828", stroke: "#fde68a", obsEmoji: "🏛️", obsLabel: "Coluna Antiga",     hazardColor: "#b45309", hazardLabel: "Areia Movediça" },
+            navio:    { name: "Convés / Costa",       bg: "#1e3a5f", stroke: "#7dd3fc", obsEmoji: "📦", obsLabel: "Caixotes / Mastro", hazardColor: "#0284c7", hazardLabel: "Água Profunda" },
+            gelo:     { name: "Tundra Congelada",     bg: "#334e68", stroke: "#e0f2fe", obsEmoji: "🧊", obsLabel: "Bloco de Gelo",     hazardColor: "#38bdf8", hazardLabel: "Gelo Fino" }
+        };
+
+        function generateBattleMap(biomeKey) {
+            state.battleMode = true;
+            state.battleBiome = biomeKey;
+            const bMeta = BATTLE_BIOMES[biomeKey] || BATTLE_BIOMES.floresta;
+
+            document.getElementById("map-world").classList.add("hidden");
+            const battleWorld = document.getElementById("battlemap-world");
+            battleWorld.classList.remove("hidden");
+            document.getElementById("battle-controls-box").classList.remove("hidden");
+            document.getElementById("battle-bg-rect").setAttribute("fill", bMeta.bg);
+            document.getElementById("battle-arena-title").textContent = `${bMeta.name.toUpperCase()} • 1 HEX = 1,5m`;
+
+            // Gera malha tática de combate (hexágonos maiores: R = 28)
+            const R = 28;
+            const horiz = 1.5 * R;
+            const vert = Math.sqrt(3) * R;
+            const cols = Math.floor((1024 - 80) / horiz);
+            const rows = Math.floor((768 - 90) / vert);
+
+            state.battleHexes = [];
+            for (let c = 0; c < cols; c++) {
+                const cx = 65 + c * horiz;
+                const yOff = (c % 2 === 1) ? vert / 2 : 0;
+                for (let r = 0; r < rows; r++) {
+                    const cy = 70 + r * vert + yOff;
+                    const q = c;
+                    const axR = r - (c - (c & 1)) / 2;
+                    const id = `B${String(c + 1).padStart(2, "0")}-${String(r + 1).padStart(2, "0")}`;
+
+                    // Obstáculos procedurais no centro da arena
+                    let kind = "open";
+                    const distFromEdge = Math.min(c, cols - 1 - c, r, rows - 1 - r);
+                    if (distFromEdge >= 2 && Math.random() < 0.14) {
+                        kind = Math.random() < 0.65 ? "obstacle" : "hazard";
+                    }
+                    state.battleHexes.push({ id, c, r, q, axR, cx, cy, kind });
+                }
+            }
+
+            // Posiciona automaticamente 3 Heróis à esquerda e 4 Inimigos à direita
+            state.battleTokens = [];
+            const leftHexes = state.battleHexes.filter(h => h.c === 1 && h.kind === "open");
+            const rightHexes = state.battleHexes.filter(h => h.c === cols - 2 && h.kind === "open");
+
+            const defaultHeroes = [
+                { label: "H1", name: "Valen (Guerreiro)", hp: 38, maxHp: 38, ac: 17, speed: 9 },
+                { label: "H2", name: "Lyra (Arqueira)", hp: 28, maxHp: 28, ac: 15, speed: 9 },
+                { label: "H3", name: "Eldrin (Mago)", hp: 22, maxHp: 22, ac: 13, speed: 9 }
+            ];
+
+            defaultHeroes.forEach((hero, idx) => {
+                const spot = leftHexes[idx * 2] || leftHexes[idx];
+                if (spot) {
+                    state.battleTokens.push({
+                        id: `tok_${hero.label}`,
+                        type: "hero",
+                        label: hero.label,
+                        name: hero.name,
+                        hp: hero.hp,
+                        maxHp: hero.maxHp,
+                        ac: hero.ac,
+                        speed: hero.speed,
+                        avatar: null,
+                        hexId: spot.id
+                    });
+                }
+            });
+
+            const defaultEnemies = [
+                { label: "I1", type: "enemy", name: "Goblin Batedor 1", hp: 14, maxHp: 14, ac: 13, speed: 9 },
+                { label: "I2", type: "enemy", name: "Goblin Batedor 2", hp: 14, maxHp: 14, ac: 13, speed: 9 },
+                { label: "I3", type: "enemy", name: "Lobo Atroz", hp: 26, maxHp: 26, ac: 14, speed: 12 },
+                { label: "C1", type: "boss", name: "Capitão Hobgoblin", hp: 52, maxHp: 52, ac: 18, speed: 9 }
+            ];
+
+            defaultEnemies.forEach((en, idx) => {
+                const spot = rightHexes[idx * 2] || rightHexes[idx];
+                if (spot) {
+                    state.battleTokens.push({
+                        id: `tok_${en.label}`,
+                        type: en.type,
+                        label: en.label,
+                        name: en.name,
+                        hp: en.hp,
+                        maxHp: en.maxHp,
+                        ac: en.ac,
+                        speed: en.speed,
+                        avatar: null,
+                        hexId: spot.id
+                    });
+                }
+            });
+
+            state.selectedBattleTokenId = state.battleTokens[0] ? state.battleTokens[0].id : null;
+            document.getElementById("battle-status-text").textContent = "Combate na Clareira iniciado! H1 selecionado (alcance azul: 9m).";
+            renderBattleMap();
+        }
+
+        function exitBattleMap() {
+            state.battleMode = false;
+            document.getElementById("battlemap-world").classList.add("hidden");
+            document.getElementById("map-world").classList.remove("hidden");
+            document.getElementById("battle-controls-box").classList.add("hidden");
+            tooltip.classList.add("hidden");
+        }
+
+        // Leitor inteligente de texto/JSON de Ficha de RPG (D&D 5e, Tormenta20, Ordem Paranormal, etc.)
+        function parseRpgSheetText(rawText) {
+            try {
+                const jsonObj = JSON.parse(rawText);
+                if (jsonObj && typeof jsonObj === "object") {
+                    const name = jsonObj.nome || jsonObj.name || "Herói Importado";
+                    const maxHp = parseInt(jsonObj.pvMax || jsonObj.maxHp || jsonObj.pv || jsonObj.hp || 30, 10);
+                    const hp = parseInt(jsonObj.pvAtual || jsonObj.hp || maxHp, 10);
+                    const ac = parseInt(jsonObj.ca || jsonObj.ac || jsonObj.defesa || 14, 10);
+                    const speed = parseFloat(jsonObj.deslocamento || jsonObj.speed || 9);
+                    return { name, maxHp, hp, ac, speed, subtitle: jsonObj.classe || jsonObj.class || "Ficha JSON" };
+                }
+            } catch (e) {}
+
+            const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            let name = "Aventureiro";
+            const nameMatch = rawText.match(/(?:nome|personagem|character)\s*[:=-]\s*([^\n|;,]+)/i);
+            if (nameMatch) {
+                name = nameMatch[1].trim();
+            } else if (lines.length > 0 && lines[0].length <= 36) {
+                name = lines[0].replace(/[#*]/g, "").trim();
+            }
+
+            let hp = 30;
+            let maxHp = 30;
+            const hpSlashMatch = rawText.match(/(?:pv|hp|vida|pontos de vida)\s*[:=-]?\s*(\d+)\s*\/\s*(\d+)/i);
+            const hpSingleMatch = rawText.match(/(?:pv|hp|vida|pontos de vida)\s*[:=-]?\s*(\d+)/i);
+            if (hpSlashMatch) {
+                hp = parseInt(hpSlashMatch[1], 10);
+                maxHp = parseInt(hpSlashMatch[2], 10);
+            } else if (hpSingleMatch) {
+                hp = parseInt(hpSingleMatch[1], 10);
+                maxHp = hp;
+            }
+
+            let ac = 14;
+            const acMatch = rawText.match(/(?:ca|ac|classe de armadura|defesa)\s*[:=-]?\s*(\d+)/i);
+            if (acMatch) ac = parseInt(acMatch[1], 10);
+
+            let speed = 9;
+            const speedMatch = rawText.match(/(?:deslocamento|movimento|speed)\s*[:=-]?\s*(\d+(?:[.,]\d+)?)/i);
+            if (speedMatch) speed = parseFloat(speedMatch[1].replace(",", "."));
+
+            const classMatch = rawText.match(/(?:classe|arquétipo|class)\s*[:=-]\s*([^\n|;,]+)/i);
+            const subtitle = classMatch ? classMatch[1].trim() : "Personagem";
+
+            return { name, maxHp: Math.max(1, maxHp), hp: Math.max(0, hp), ac, speed, subtitle };
+        }
+
+        function adjustTokenHp(tokenId, delta) {
+            const tok = state.battleTokens.find(t => t.id === tokenId);
+            if (!tok) return;
+            tok.hp = Math.max(0, Math.min(tok.maxHp, tok.hp + delta));
+            renderBattleMap();
+        }
+
+        function spawnBattleToken(type, customOpts = {}) {
+            if (!state.battleMode) {
+                generateBattleMap(state.battleBiome || "floresta");
+            }
+            if (state.battleHexes.length === 0) return;
+
+            const occupied = new Set(state.battleTokens.map(t => t.hexId));
+            const openHex = state.battleHexes.find(h => h.kind === "open" && !occupied.has(h.id));
+            if (!openHex) return;
+
+            const count = state.battleTokens.filter(t => t.type === type).length + 1;
+            const prefix = type === "hero" ? "H" : (type === "boss" ? "C" : "I");
+            const defaultName = type === "hero" ? `Herói ${count}` : (type === "boss" ? `Chefe ${count}` : `Inimigo ${count}`);
+            const fullName = customOpts.name || defaultName;
+            const shortLabel = customOpts.name
+                ? customOpts.name.split(/\s+/).map(p => p[0]).join("").slice(0, 3).toUpperCase()
+                : `${prefix}${count}`;
+
+            const maxHp = customOpts.maxHp || (type === "boss" ? 60 : (type === "hero" ? 32 : 18));
+            const newTok = {
+                id: `tok_${Date.now()}_${count}`,
+                type,
+                label: shortLabel || `${prefix}${count}`,
+                name: fullName,
+                hp: typeof customOpts.hp === "number" ? customOpts.hp : maxHp,
+                maxHp,
+                ac: customOpts.ac || (type === "boss" ? 17 : 13),
+                speed: customOpts.speed || 9,
+                avatar: customOpts.avatar || null,
+                hexId: openHex.id
+            };
+            state.battleTokens.push(newTok);
+            state.selectedBattleTokenId = newTok.id;
+            renderBattleMap();
+        }
+
+        function updateSelectedTokenQuickBar() {
+            const tok = state.battleTokens.find(t => t.id === state.selectedBattleTokenId);
+            const nameEl = document.getElementById("sel-tok-name");
+            const hpEl = document.getElementById("sel-tok-hp-text");
+            if (!nameEl || !hpEl) return;
+
+            if (!tok) {
+                nameEl.textContent = "Nenhum selecionado";
+                hpEl.textContent = "PV: -- / --";
+                return;
+            }
+            nameEl.textContent = `${tok.name} (CA ${tok.ac})`;
+            hpEl.textContent = `PV: ${tok.hp} / ${tok.maxHp}${tok.hp === 0 ? " (DERROTADO)" : ""}`;
+            hpEl.className = tok.hp === 0
+                ? "text-[11px] font-extrabold text-red-700"
+                : (tok.hp <= tok.maxHp * 0.35 ? "text-[11px] font-extrabold text-amber-700" : "text-[11px] font-bold text-emerald-800");
+        }
+
+        function refreshTokensHpList() {
+            const listEl = document.getElementById("battle-tokens-hp-list");
+            if (!listEl) return;
+
+            if (state.battleTokens.length === 0) {
+                listEl.innerHTML = `<p class="text-[11px] text-parchment-800/65 italic">Nenhum token ativo na arena.</p>`;
+                return;
+            }
+
+            listEl.innerHTML = "";
+            for (const tok of state.battleTokens) {
+                const pct = Math.max(0, Math.min(100, Math.round((tok.hp / tok.maxHp) * 100)));
+                const barColor = pct > 50 ? "bg-emerald-600" : (pct > 25 ? "bg-amber-500" : "bg-red-600");
+                const typeBadge = tok.type === "hero"
+                    ? `<span class="px-1.5 py-0.5 rounded bg-sky-700 text-white text-[9px] font-bold">HERÓI</span>`
+                    : (tok.type === "boss"
+                        ? `<span class="px-1.5 py-0.5 rounded bg-purple-800 text-white text-[9px] font-bold">CHEFE</span>`
+                        : `<span class="px-1.5 py-0.5 rounded bg-red-700 text-white text-[9px] font-bold">INIMIGO</span>`);
+
+                const card = document.createElement("div");
+                card.className = `p-2.5 rounded-xl border transition ${tok.id === state.selectedBattleTokenId ? "bg-amber-50 border-amber-500 shadow-sm" : "bg-white border-parchment-800/15"}`;
+                card.innerHTML = `
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            ${typeBadge}
+                            <button class="tok-select-name font-bold text-xs text-parchment-950 truncate hover:text-amber-700 text-left">${tok.name}</button>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <span class="text-[10px] font-bold text-parchment-800/75">CA ${tok.ac}</span>
+                            <button class="tok-remove-btn text-red-700 hover:text-red-500 font-bold text-sm leading-none px-1" title="Remover token">×</button>
+                        </div>
+                    </div>
+                    <div class="w-full h-2 bg-parchment-200 rounded-full overflow-hidden mb-1.5">
+                        <div class="h-full ${barColor} transition-all duration-200" style="width: ${pct}%"></div>
+                    </div>
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-[11px] font-extrabold ${tok.hp === 0 ? "text-red-700" : "text-parchment-900"}">
+                            PV: ${tok.hp} / ${tok.maxHp} ${tok.hp === 0 ? "💀" : ""}
+                        </span>
+                        <div class="flex items-center gap-1">
+                            <button class="tok-dmg-step px-2 py-0.5 rounded bg-red-700 hover:bg-red-600 text-white text-[10px] font-extrabold transition" title="Retirar vida">-PV</button>
+                            <button class="tok-dmg-1 px-1.5 py-0.5 rounded bg-red-900/85 hover:bg-red-800 text-white text-[10px] font-bold transition">-1</button>
+                            <button class="tok-heal-1 px-1.5 py-0.5 rounded bg-emerald-800/85 hover:bg-emerald-700 text-white text-[10px] font-bold transition">+1</button>
+                            <button class="tok-heal-step px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold transition" title="Dar / Curar vida">+PV</button>
+                        </div>
+                    </div>
+                `;
+
+                const getStep = () => Math.max(1, parseInt(document.getElementById("hp-step-input").value, 10) || 5);
+
+                card.querySelector(".tok-select-name").addEventListener("click", () => {
+                    state.selectedBattleTokenId = tok.id;
+                    renderBattleMap();
+                });
+                card.querySelector(".tok-remove-btn").addEventListener("click", () => {
+                    state.battleTokens = state.battleTokens.filter(t => t.id !== tok.id);
+                    if (state.selectedBattleTokenId === tok.id) state.selectedBattleTokenId = null;
+                    renderBattleMap();
+                });
+                card.querySelector(".tok-dmg-step").addEventListener("click", () => adjustTokenHp(tok.id, -getStep()));
+                card.querySelector(".tok-dmg-1").addEventListener("click", () => adjustTokenHp(tok.id, -1));
+                card.querySelector(".tok-heal-1").addEventListener("click", () => adjustTokenHp(tok.id, 1));
+                card.querySelector(".tok-heal-step").addEventListener("click", () => adjustTokenHp(tok.id, getStep()));
+
+                listEl.appendChild(card);
+            }
+        }
+
+        function battleHexDist(a, b) {
+            const dq = a.q - b.q;
+            const dr = a.axR - b.axR;
+            return (Math.abs(dq) + Math.abs(dq + dr) + Math.abs(dr)) / 2;
+        }
+
+        function renderBattleMap() {
+            const hexLayer = document.getElementById("battle-hex-layer");
+            const obsLayer = document.getElementById("battle-obstacles-layer");
+            const tokLayer = document.getElementById("battle-tokens-layer");
+            const clipDefs = document.getElementById("battle-clip-defs");
+            const bMeta = BATTLE_BIOMES[state.battleBiome] || BATTLE_BIOMES.floresta;
+
+            hexLayer.innerHTML = "";
+            obsLayer.innerHTML = "";
+            tokLayer.innerHTML = "";
+            if (clipDefs) clipDefs.innerHTML = "";
+
+            const selectedTok = state.battleTokens.find(t => t.id === state.selectedBattleTokenId);
+            const selectedTokHex = selectedTok ? state.battleHexes.find(h => h.id === selectedTok.hexId) : null;
+            const maxMoveHexes = selectedTok ? Math.max(1, Math.round((selectedTok.speed || 9) / 1.5)) : 6;
+
+            for (const h of state.battleHexes) {
+                const poly = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+                poly.setAttribute("points", computeHexPolygonPoints(h.cx, h.cy, 28));
+                poly.classList.add("hex-cell");
+
+                const dist = selectedTokHex ? battleHexDist(h, selectedTokHex) : 99;
+                const inMoveRange = dist > 0 && dist <= maxMoveHexes && h.kind !== "obstacle";
+
+                if (h.kind === "hazard") {
+                    poly.style.fill = bMeta.hazardColor;
+                    poly.style.fillOpacity = "0.55";
+                } else if (inMoveRange) {
+                    poly.style.fill = "#38bdf8";
+                    poly.style.fillOpacity = "0.16";
+                } else {
+                    poly.style.fill = "#ffffff";
+                    poly.style.fillOpacity = "0.04";
+                }
+
+                poly.style.stroke = bMeta.stroke;
+                poly.style.strokeOpacity = "0.45";
+                poly.style.strokeWidth = "1.2px";
+
+                poly.addEventListener("click", () => {
+                    if (selectedTok && h.kind !== "obstacle") {
+                        selectedTok.hexId = h.id;
+                        const meters = (dist * 1.5).toFixed(1).replace(".", ",");
+                        document.getElementById("battle-status-text").textContent = `${selectedTok.name} moveu ${dist} hex (${meters}m).`;
+                        renderBattleMap();
+                    }
+                });
+
+                poly.addEventListener("mouseenter", () => {
+                    const meters = (dist * 1.5).toFixed(1).replace(".", ",");
+                    document.getElementById("tooltip-title").textContent = `Arena ${h.id}`;
+                    document.getElementById("tooltip-dist").textContent = selectedTokHex ? `${dist} hex (${meters}m)` : "Combate";
+                    document.getElementById("tooltip-terrain").textContent = h.kind === "obstacle" ? bMeta.obsLabel : (h.kind === "hazard" ? bMeta.hazardLabel : "Terreno Livre");
+                    document.getElementById("tooltip-cost").textContent = "1,5m / hex";
+                    tooltip.classList.remove("hidden");
+                });
+
+                poly.addEventListener("mousemove", (e) => {
+                    tooltip.style.left = `${Math.min(e.clientX + 14, window.innerWidth - 255)}px`;
+                    tooltip.style.top = `${Math.min(e.clientY + 14, window.innerHeight - 70)}px`;
+                });
+
+                poly.addEventListener("mouseleave", () => tooltip.classList.add("hidden"));
+
+                hexLayer.appendChild(poly);
+
+                if (h.kind === "obstacle") {
+                    const obs = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                    obs.setAttribute("x", h.cx);
+                    obs.setAttribute("y", h.cy + 7);
+                    obs.setAttribute("text-anchor", "middle");
+                    obs.setAttribute("font-size", "20");
+                    obs.textContent = bMeta.obsEmoji;
+                    obsLayer.appendChild(obs);
+                }
+            }
+
+            // Renderiza Tokens de Combate com Barra de Vida (PV) e Avatar
+            for (const tok of state.battleTokens) {
+                const h = state.battleHexes.find(item => item.id === tok.hexId);
+                if (!h) continue;
+
+                const isSel = tok.id === state.selectedBattleTokenId;
+                const fillMap = { hero: "#0284c7", enemy: "#dc2626", boss: "#7e22ce" };
+                const radius = tok.type === "boss" ? 19 : 15;
+                const hpRatio = Math.max(0, Math.min(1, tok.hp / tok.maxHp));
+
+                const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+                g.setAttribute("transform", `translate(${h.cx}, ${h.cy})`);
+                g.style.cursor = "pointer";
+                if (tok.hp === 0) g.setAttribute("opacity", "0.52");
+
+                const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                circle.setAttribute("r", radius);
+                circle.setAttribute("fill", fillMap[tok.type] || "#0284c7");
+                circle.setAttribute("stroke", isSel ? "#fde047" : "#ffffff");
+                circle.setAttribute("stroke-width", isSel ? "3" : "1.8");
+                g.appendChild(circle);
+
+                if (tok.avatar && clipDefs) {
+                    const clipId = `clip_${tok.id}`;
+                    const clipPath = document.createElementNS("http://www.w3.org/2000/svg", "clipPath");
+                    clipPath.setAttribute("id", clipId);
+                    const clipCircle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                    clipCircle.setAttribute("r", radius - 1.5);
+                    clipPath.appendChild(clipCircle);
+                    clipDefs.appendChild(clipPath);
+
+                    const img = document.createElementNS("http://www.w3.org/2000/svg", "image");
+                    img.setAttribute("href", tok.avatar);
+                    img.setAttribute("x", -(radius - 1.5));
+                    img.setAttribute("y", -(radius - 1.5));
+                    img.setAttribute("width", (radius - 1.5) * 2);
+                    img.setAttribute("height", (radius - 1.5) * 2);
+                    img.setAttribute("preserveAspectRatio", "xMidYMid slice");
+                    img.setAttribute("clip-path", `url(#${clipId})`);
+                    g.appendChild(img);
+                } else {
+                    const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                    txt.setAttribute("y", "4");
+                    txt.setAttribute("text-anchor", "middle");
+                    txt.setAttribute("font-family", "Inter, sans-serif");
+                    txt.setAttribute("font-weight", "800");
+                    txt.setAttribute("font-size", "10.5");
+                    txt.setAttribute("fill", "#ffffff");
+                    txt.textContent = tok.hp === 0 ? "💀" : tok.label;
+                    g.appendChild(txt);
+                }
+
+                // Barra de Vida (PV) acima do Token
+                const barW = radius * 2 + 4;
+                const barY = -radius - 7;
+                const hpBg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+                hpBg.setAttribute("x", -barW / 2);
+                hpBg.setAttribute("y", barY);
+                hpBg.setAttribute("width", barW);
+                hpBg.setAttribute("height", 4.5);
+                hpBg.setAttribute("rx", 2);
+                hpBg.setAttribute("fill", "#0f172a");
+                hpBg.setAttribute("stroke", "#000000");
+                hpBg.setAttribute("stroke-width", "0.6");
+
+                const hpFill = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+                hpFill.setAttribute("x", -barW / 2);
+                hpFill.setAttribute("y", barY);
+                hpFill.setAttribute("width", Math.max(0, barW * hpRatio));
+                hpFill.setAttribute("height", 4.5);
+                hpFill.setAttribute("rx", 2);
+                hpFill.setAttribute("fill", hpRatio > 0.5 ? "#22c55e" : (hpRatio > 0.25 ? "#f59e0b" : "#ef4444"));
+
+                g.appendChild(hpBg);
+                g.appendChild(hpFill);
+
+                g.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    state.selectedBattleTokenId = tok.id;
+                    document.getElementById("battle-status-text").textContent = `${tok.name} selecionado (PV: ${tok.hp}/${tok.maxHp}).`;
+                    renderBattleMap();
+                });
+
+                g.addEventListener("dblclick", (e) => {
+                    e.stopPropagation();
+                    state.battleTokens = state.battleTokens.filter(t => t.id !== tok.id);
+                    if (state.selectedBattleTokenId === tok.id) state.selectedBattleTokenId = null;
+                    renderBattleMap();
+                });
+
+                tokLayer.appendChild(g);
+            }
+
+            updateSelectedTokenQuickBar();
+            refreshTokensHpList();
+        }
+
+        // Inicialização
+        window.addEventListener("DOMContentLoaded", () => {
+            initMapImageLayer();
+            buildHexGrid();
+            initSearch();
+            initEvents();
+            // Inicia diretamente com o combate na Clareira na Floresta pronto para jogar
+            generateBattleMap("floresta");
+        });
+    </script>
+</body>
+</html>
